@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PixelForge plan</title>
+<meta name="claude:search" content="A visual project plan for PixelForge, an open-source GPU image processing library that fuses chains of image operations into fewer CUDA kernels, with a Rust host core and CUDA C++ kernels compiled at runtime for whatever GPU the user has. It has an interactive fused-versus-unfused memory traffic demo, an architecture diagram, a runtime flowchart, a fusion rules matrix, use-case pipelines, a 12-week roadmap and a study checklist. Steel grey and black engineering style with a red accent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--ink:light-dark(#0b0c0d,#eef1f3);--panel:light-dark(#d5dbe0,#23282d);--soft:light-dark(#eef1f3,#1d2125);--mute:light-dark(#4a535a,#a3adb5);--red:#e8251a;--card:light-dark(#ffffff,#1b1f23)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(36px,5vw,52px)}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:6px}
+h3{font-size:18px;margin-bottom:6px}
+p{margin:0}
+a{color:inherit}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.lead{color:var(--mute);max-width:62ch;margin-bottom:22px}
+.steel{background:var(--panel)}
+.soft{background:var(--soft)}
+.ink{background:#0b0c0d;color:#eef1f3}
+.ink .lead{color:#a3adb5}
+pre,.scroll{overflow-x:auto}
+code,pre{font-family:ui-monospace,Consolas,monospace;font-size:14px}
+small,.note{font-size:13px;color:var(--mute)}
+
+/* nav */
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--panel)}
+nav .scroll{display:flex;gap:4px;max-width:1240px;margin:0 auto;padding:8px max(5vw,16px);white-space:nowrap}
+nav a{flex:none;text-decoration:none;padding:8px 12px;border-radius:6px;font-size:14px;font-weight:500}
+nav a:hover,nav a:focus-visible{background:var(--panel)}
+@media(max-width:900px){nav{position:static}}
+
+/* hero */
+.top{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between;margin-bottom:22px}
+.top p{color:var(--mute);max-width:56ch}
+.hero{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:20px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.read{background:#0b0c0d;color:#eef1f3;border-radius:10px;padding:24px;display:flex;flex-direction:column;gap:18px}
+.big{font-family:"Inter Tight",sans-serif;font-weight:700;font-size:clamp(56px,8vw,96px);line-height:.95;color:var(--red)}
+.big small{display:block;font-size:17px;font-weight:600;color:#eef1f3;margin-top:8px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;border-top:1px solid #33393f;padding-top:16px}
+.figs b{display:block;font-family:"Inter Tight",sans-serif;font-size:26px;line-height:1.1}
+.figs span{font-size:13px;color:#a3adb5}
+.ctl{display:flex;flex-wrap:wrap;gap:8px}
+.ctl button,.copy{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+.ctl button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ctl .sw{margin-left:auto}
+.ctl .sw[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.strips{background:var(--card);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:14px}
+.row .bar{height:18px;border-radius:3px;background:var(--ink);transition:width .35s}
+.row.k .bar{background:var(--red)}
+.row .mb{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.row{grid-template-columns:minmax(0,1fr) 5em}.row .bar{grid-column:1/-1;order:3}}
+@media(prefers-reduced-motion:reduce){.row .bar{transition:none}}
+
+/* figures */
+figure{margin:0}
+.fig{overflow-x:auto;background:var(--card);border-radius:10px;padding:16px}
+.fig svg{display:block;width:100%;min-width:640px;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+pre{background:#0b0c0d;color:#eef1f3;border-radius:10px;padding:16px;margin:0;line-height:1.5}
+.cb{position:relative}
+.copy{position:absolute;top:8px;right:8px;min-height:36px;font-size:13px;background:#23282d;color:#eef1f3;border-color:#4a535a}
+
+/* matrix */
+.mx{display:grid;grid-template-columns:7.5em repeat(4,minmax(0,1fr));gap:4px;font-size:14px;min-width:520px}
+.mx div{padding:10px 8px;border-radius:4px;text-align:center}
+.mx .h{font-weight:600;background:transparent}
+.mx .rh{text-align:left}
+.mx .f{background:var(--ink);color:var(--bg);font-weight:600}
+.mx .e{background:var(--panel)}
+.mx .v{border:1.5px dashed var(--mute);color:var(--mute)}
+.mx .s{color:var(--mute);background:var(--soft)}
+.ops{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:22px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:14px;padding:4px 10px;border-radius:999px;background:var(--panel)}
+
+/* use cases */
+.cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px}
+.case{background:var(--card);border-radius:10px;padding:18px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:2px solid var(--red);border-radius:10px;padding:6px 8px 6px;position:relative}
+.grp::before{content:attr(data-k);position:absolute;top:-10px;left:10px;background:var(--card);color:var(--red);font-size:12px;font-weight:600;padding:0 4px}
+.io{font-size:14px;color:var(--mute)}
+.case .m{font-size:14px;border-top:1px solid var(--panel);padding-top:8px}
+
+/* fits */
+.fits{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.fit{background:var(--card);border-radius:10px;padding:16px}
+.fit.pf{outline:2px solid var(--red)}
+.fit p{font-size:14px;color:var(--mute);margin-top:6px}
+
+/* roadmap */
+.rm{display:flex;flex-direction:column;gap:10px}
+.wk{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));font-size:12px;color:var(--mute);margin-left:calc(11em + 12px)}
+.ph{display:grid;grid-template-columns:11em minmax(0,1fr);gap:12px;align-items:start}
+.ph b{font-family:"Inter Tight",sans-serif;font-size:16px}
+.tr{position:relative;height:26px;background:var(--panel);border-radius:4px}
+.wk span{text-align:center}
+@media(max-width:600px){.wk{font-size:11px}}
+.tr i{position:absolute;top:0;bottom:0;background:var(--ink);border-radius:4px}
+.ph.k .tr i{background:var(--red)}
+.ph p{font-size:14px;color:var(--mute);margin-top:4px}
+@media(max-width:600px){.ph{grid-template-columns:minmax(0,1fr)}.wk{margin-left:0}}
+
+/* kpis */
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.kp div{background:#1b1f23;border-radius:8px;padding:14px}
+.kp b{display:block;font-family:"Inter Tight",sans-serif;font-size:22px}
+.kp span{font-size:13px;color:#a3adb5}
+.fx{margin-top:16px;font-size:15px}
+.fx code{color:#fff;background:#23282d;padding:2px 6px;border-radius:4px}
+
+/* study */
+.prog{display:flex;align-items:center;gap:12px;margin-bottom:14px;font-size:14px}
+.prog .tr{flex:1;max-width:420px;height:10px}
+.prog .tr i{background:var(--red);left:0}
+.st{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:10px}
+.st label{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:start;background:var(--card);border-radius:8px;padding:12px 14px;cursor:pointer}
+.st input{width:22px;height:22px;margin:2px 0 0;accent-color:#e8251a}
+.st b{display:block}
+.st span{font-size:14px;color:var(--mute)}
+.st a{font-size:14px}
+.st em{font-style:normal;font-size:12px;font-weight:600;background:var(--panel);padding:2px 8px;border-radius:999px;white-space:nowrap}
+.st label:has(input:checked) b{text-decoration:line-through;color:var(--mute)}
+
+/* setup + risks */
+.risks{display:flex;flex-direction:column;gap:8px}
+.rk{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);gap:8px;align-items:center;font-size:15px;background:var(--card);border-radius:8px;padding:10px 14px}
+.rk span{color:var(--red);font-weight:700;text-align:center}
+footer{font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+
+<nav aria-label="Sections"><div class="scroll">
+<a href="#why">Why fusion</a><a href="#hld">Architecture</a><a href="#flow">Workflow</a><a href="#lang">Rust + CUDA</a><a href="#rules">Fusion rules</a><a href="#cases">Use cases</a><a href="#fit">Where it fits</a><a href="#road">Roadmap</a><a href="#kpi">KPIs</a><a href="#study">Study path</a><a href="#setup">Setup</a>
+</div></nav>
+
+<!-- HERO -->
+<section class="band steel" id="why"><div class="in">
+ <div class="top">
+  <h1>PixelForge</h1>
+  <p>Many image ops, one GPU kernel. Data stays in registers instead of going back to VRAM between steps, so there are fewer memory trips, less latency and the same hardware.</p>
+ </div>
+ <div class="hero">
+  <div class="read">
+   <div class="big" id="ratio">3.2×<small>less memory traffic</small></div>
+   <div class="figs">
+    <div><b id="fl">1</b><span>kernel launches</span></div>
+    <div><b id="fm">11 MB</b><span>moved per frame</span></div>
+    <div><b id="ft">12 µs</b><span>memory-time floor</span></div>
+   </div>
+   <small style="color:#a3adb5">This is a simple bandwidth model, not a measured result. It assumes each kernel reads its inputs once and writes its output once, at the bandwidth of the GPU class picked below.</small>
+  </div>
+  <div>
+   <div class="ctl" id="ctl">
+    <button id="p-ai" aria-pressed="true">AI preprocessing</button>
+    <button id="p-wafer" aria-pressed="false">Wafer inspection</button>
+    <button id="p-video" aria-pressed="false">4K video</button>
+    <button id="sw" class="sw" aria-pressed="true">Fused</button>
+   </div>
+   <div class="ctl" style="margin-top:8px;align-items:center">
+    <span class="note">User's GPU</span>
+    <button id="g-lap" aria-pressed="false">Laptop</button>
+    <button id="g-desk" aria-pressed="true">Desktop</button>
+    <button id="g-dc" aria-pressed="false">Data center</button>
+   </div>
+   <div class="strips" id="strips" aria-live="polite"></div>
+   <p class="note" id="pdesc" style="margin-top:8px"></p>
+  </div>
+ </div>
+</div></section>
+
+<!-- HLD -->
+<section class="band" id="hld"><div class="in">
+ <h2>Architecture</h2>
+ <p class="lead">Rust runs everything on the CPU. CUDA C++ runs on the GPU, compiled for whichever GPU the user has.</p>
+ <figure>
+ <div class="fig">
+ <svg viewBox="0 0 960 640" role="img" aria-label="Layered architecture: apps call the Python or C++ API, which records a lazy graph; the optimizer forms fusion groups; codegen and NVRTC build kernels cached in memory and on disk; the runtime launches them on the GPU.">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+  <g font-family="Inter,system-ui,sans-serif" font-size="13" fill="currentColor" text-anchor="middle">
+   <!-- apps -->
+   <rect x="200" y="14" width="560" height="46" rx="8" fill="var(--panel)"/>
+   <text x="480" y="42" font-weight="600">Your app: inference · wafer · inspection · video</text>
+   <line x1="480" y1="60" x2="480" y2="96" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+   <text x="500" y="83" text-anchor="start" font-size="12">calls</text>
+   <!-- APIs -->
+   <rect x="200" y="98" width="270" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+   <text x="335" y="120" font-weight="600">Python API</text><text x="335" y="138" font-size="12">PyO3 + maturin</text>
+   <rect x="490" y="98" width="270" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+   <text x="625" y="120" font-weight="600">Rust · C · C++ API</text><text x="625" y="138" font-size="12">crate + C ABI header (cbindgen)</text>
+   <!-- interop -->
+   <rect x="14" y="98" width="150" height="50" rx="8" fill="var(--panel)"/>
+   <text x="89" y="120" font-weight="600">PyTorch · CuPy</text><text x="89" y="138" font-size="12">NumPy · TensorRT</text>
+   <line x1="166" y1="123" x2="198" y2="123" stroke="currentColor" stroke-width="1.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
+   <text x="89" y="168" font-size="12">DLPack, zero-copy</text>
+   <line x1="480" y1="148" x2="480" y2="182" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+   <text x="500" y="170" text-anchor="start" font-size="12">records ops (lazy)</text>
+   <!-- rust core frame -->
+   <rect x="188" y="176" width="584" height="380" rx="12" fill="none" stroke="#e8251a" stroke-width="1.5" stroke-dasharray="6 4"/>
+   <text x="0" y="0" transform="translate(180 366) rotate(-90)" fill="#e8251a" font-weight="600" font-size="12">Rust core</text>
+   <!-- IR -->
+   <rect x="200" y="184" width="560" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+   <text x="480" y="206" font-weight="600">Graph IR</text><text x="480" y="224" font-size="12">DAG of ops + image descriptors (shape, dtype, layout, color)</text>
+   <line x1="480" y1="234" x2="480" y2="268" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+   <text x="500" y="256" text-anchor="start" font-size="12">optimize</text>
+   <!-- optimizer -->
+   <rect x="200" y="270" width="560" height="92" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+   <text x="480" y="290" font-weight="600">Optimizer</text>
+   <rect x="214" y="302" width="122" height="46" rx="6" fill="var(--panel)"/><text x="275" y="330">Infer shapes</text>
+   <rect x="350" y="302" width="122" height="46" rx="6" fill="var(--panel)"/><text x="411" y="322">Simplify</text><text x="411" y="339" font-size="11">fold affine · compose</text>
+   <rect x="486" y="302" width="122" height="46" rx="6" fill="#e8251a"/><text x="547" y="322" fill="#fff" font-weight="600">Fusion planner</text><text x="547" y="339" font-size="11" fill="#fff">fusion groups</text>
+   <rect x="622" y="302" width="124" height="46" rx="6" fill="var(--panel)"/><text x="684" y="322">Memory plan</text><text x="684" y="339" font-size="11">reuse buffers</text>
+   <g stroke="currentColor" stroke-width="1.2"><line x1="336" y1="325" x2="348" y2="325" marker-end="url(#ar)"/><line x1="472" y1="325" x2="484" y2="325" marker-end="url(#ar)"/><line x1="608" y1="325" x2="620" y2="325" marker-end="url(#ar)"/></g>
+   <!-- cpu ref -->
+   <rect x="796" y="270" width="150" height="92" rx="8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4"/>
+   <text x="871" y="306" font-weight="600">CPU reference</text><text x="871" y="324" font-size="12">same graph, plain C++</text><text x="871" y="342" font-size="12">golden tests</text>
+   <line x1="762" y1="316" x2="794" y2="316" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+   <line x1="330" y1="362" x2="330" y2="396" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+   <text x="345" y="384" text-anchor="start" font-size="12">fusion groups (one group = one kernel)</text>
+   <!-- codegen + nvrtc -->
+   <rect x="200" y="398" width="260" height="56" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+   <text x="330" y="422" font-weight="600">Codegen</text><text x="330" y="440" font-size="12">CUDA C++ op templates (.cuh)</text>
+   <line x1="460" y1="426" x2="498" y2="426" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+   <text x="479" y="418" font-size="11">source</text>
+   <rect x="500" y="398" width="260" height="56" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+   <text x="630" y="422" font-weight="600">NVRTC JIT (cudarc)</text><text x="630" y="440" font-size="12">compile for the detected GPU</text>
+   <!-- cache -->
+   <rect x="796" y="398" width="150" height="56" rx="8" fill="var(--panel)"/>
+   <text x="871" y="422" font-weight="600">Kernel cache</text><text x="871" y="440" font-size="12">RAM + disk, by hash</text>
+   <line x1="762" y1="426" x2="794" y2="426" stroke="currentColor" stroke-width="1.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
+   <text x="778" y="472" font-size="11">lookup / store</text>
+   <line x1="630" y1="454" x2="630" y2="488" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+   <text x="615" y="476" text-anchor="end" font-size="12">launch fused kernels</text>
+   <!-- runtime -->
+   <rect x="200" y="490" width="560" height="56" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
+   <text x="480" y="513" font-weight="600">Runtime</text><text x="480" y="532" font-size="12">detect GPU · autotune · streams · memory pool · CUDA Graphs · batching</text>
+   <!-- inputs -->
+   <rect x="14" y="490" width="150" height="56" rx="8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4"/>
+   <text x="89" y="513" font-weight="600">Camera / files</text><text x="89" y="532" font-size="12">nvJPEG · NVDEC (later)</text>
+   <line x1="166" y1="518" x2="198" y2="518" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+   <!-- bench -->
+   <rect x="796" y="490" width="150" height="56" rx="8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4"/>
+   <text x="871" y="513" font-weight="600">Bench + profile</text><text x="871" y="532" font-size="12">criterion · Nsight</text>
+   <line x1="794" y1="518" x2="762" y2="518" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+   <line x1="480" y1="546" x2="480" y2="580" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
+   <!-- gpu -->
+   <rect x="200" y="582" width="560" height="46" rx="8" fill="#0b0c0d"/>
+   <text x="480" y="610" fill="#eef1f3" font-weight="600">Any NVIDIA GPU, detected at runtime (laptop → data center)</text>
+  </g>
+ </svg>
+ </div>
+ <figcaption>The red frame is the Rust core. Dashed boxes are support pieces that aren't on the hot path. The red box is the core idea: grouping ops so each group becomes one kernel.</figcaption>
+ </figure>
+</div></section>
+
+<!-- WORKFLOW -->
+<section class="band soft" id="flow"><div class="in">
+ <h2>What happens on a call</h2>
+ <p class="lead">The first call with a new pipeline compiles. Every later call is a hash lookup plus a launch.</p>
+ <div style="display:grid;gap:24px">
+ <figure>
+ <div class="fig">
+ <svg viewBox="0 0 940 260" role="img" aria-label="Runtime flow: pipe(img) builds a graph and hashes it. On a cache hit the fused kernel launches. On a miss it fuses, generates CUDA and compiles with NVRTC first, then caches and launches.">
+  <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
+  <g font-family="Inter,system-ui,sans-serif" font-size="13" fill="currentColor" text-anchor="middle">
+   <rect x="10" y="45" width="110" height="50" rx="8" fill="#0b0c0d"/><text x="65" y="75" fill="#eef1f3" font-family="ui-monospace,Consolas,monospace">pipe(img)</text>
+   <rect x="145" y="45" width="120" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="205" y="75">Build graph</text>
+   <rect x="290" y="45" width="120" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="350" y="67">Hash</text><text x="350" y="84" font-size="11">ops + dtypes + GPU</text>
+   <text x="350" y="16" font-size="12" font-weight="600">User's GPU, detected once</text>
+   <text x="350" y="31" font-size="11" fill="var(--mute)">arch · SMs · shared mem · bandwidth</text>
+   <line x1="350" y1="34" x2="350" y2="43" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#ar2)"/>
+   <path d="M490 30 L550 70 L490 110 L430 70 Z" fill="var(--panel)"/><text x="490" y="75" font-weight="600">In cache?</text>
+   <rect x="640" y="45" width="140" height="50" rx="8" fill="#e8251a"/><text x="710" y="75" fill="#fff" font-weight="600">Launch kernel(s)</text>
+   <rect x="810" y="45" width="120" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="870" y="67">Output tensor</text><text x="870" y="84" font-size="11">zero-copy</text>
+   <g stroke="currentColor" stroke-width="1.5">
+    <line x1="120" y1="70" x2="143" y2="70" marker-end="url(#ar2)"/>
+    <line x1="265" y1="70" x2="288" y2="70" marker-end="url(#ar2)"/>
+    <line x1="410" y1="70" x2="428" y2="70" marker-end="url(#ar2)"/>
+    <line x1="550" y1="70" x2="638" y2="70" marker-end="url(#ar2)"/>
+    <line x1="780" y1="70" x2="808" y2="70" marker-end="url(#ar2)"/>
+    <line x1="490" y1="110" x2="490" y2="168" marker-end="url(#ar2)"/>
+    <line x1="545" y1="195" x2="563" y2="195" marker-end="url(#ar2)"/>
+    <line x1="675" y1="195" x2="693" y2="195" marker-end="url(#ar2)"/>
+    <line x1="805" y1="195" x2="823" y2="195" marker-end="url(#ar2)"/>
+    <polyline points="880,170 880,140 710,140 710,97" fill="none" marker-end="url(#ar2)"/>
+   </g>
+   <text x="594" y="62" font-size="12" font-weight="600">hit</text>
+   <text x="506" y="145" font-size="12" font-weight="600" text-anchor="start">miss</text>
+   <rect x="435" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="490" y="192">Fuse +</text><text x="490" y="209">plan memory</text>
+   <rect x="565" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="620" y="192">Generate</text><text x="620" y="209">CUDA source</text>
+   <rect x="695" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="750" y="192">NVRTC for</text><text x="750" y="209">this GPU</text>
+   <rect x="825" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="880" y="192">Autotune</text><text x="880" y="209">launch config</text>
+   <text x="795" y="133" font-size="12">save to cache</text>
+   <text x="685" y="246" font-size="12" fill="var(--mute)">first call on a new GPU or pipeline only (then cached on disk)</text>
+   <text x="205" y="125" font-size="12" fill="var(--mute)">every call: µs of CPU work</text>
+  </g>
+ </svg>
+ </div>
+ <figcaption>Nothing is compiled ahead of time for one card. A new GPU gets kernels built and tuned for it on the first call. Sizes and mean/std are kernel arguments, so a new image size reuses the same kernel.</figcaption>
+ </figure>
+ <div class="ops" style="margin-top:0">
+ <div>
+  <h3>Planned API: Python</h3>
+  <div class="cb"><button class="copy" data-c="api">Copy</button>
+<pre id="api">import pixelforge as pf
+
+pipe = (pf.Pipeline()
+        .resize(640, 640)
+        .cvt_color("bgr2rgb")
+        .to_float(scale=1/255)
+        .normalize(mean, std)
+        .layout("chw").cast("fp16"))
+
+out = pipe(frames)   # torch/cupy in, GPU tensor out
+pipe.explain()       # 6 ops -> 1 fused kernel</pre></div>
+ </div>
+ <div>
+  <h3>Planned API: Rust</h3>
+  <div class="cb"><button class="copy" data-c="rapi">Copy</button>
+<pre id="rapi">use pixelforge as pf;
+
+let pipe = pf::Pipeline::new()
+    .resize(640, 640)
+    .cvt_color(pf::Bgr2Rgb)
+    .to_float(1.0 / 255.0)
+    .normalize(mean, std)
+    .layout(pf::Chw).cast(pf::F16);
+
+// runs on whichever GPU holds `frames`
+let out = pipe.run(&frames, &stream)?;</pre></div>
+ </div>
+ </div>
+ <p class="note">These are sketches of the target API. Neither exists yet.</p>
+ </div>
+</div></section>
+
+<!-- RUST + CUDA -->
+<section class="band steel" id="lang"><div class="in">
+ <h2>Rust + CUDA C++</h2>
+ <p class="lead">Rust handles the CPU side with safe threads, cargo and easy Python wheels. CUDA C++ holds the kernels and is compiled at runtime for the user's GPU.</p>
+ <figure>
+ <div class="fig">
+ <svg viewBox="0 0 940 300" role="img" aria-label="Split: the Rust host builds the graph, plans fusion and emits CUDA C++ source; NVRTC compiles it into a fused kernel that runs on the user's GPU.">
+  <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker><marker id="ar3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#e8251a"/></marker></defs>
+  <g font-family="Inter,system-ui,sans-serif" font-size="13" text-anchor="middle">
+   <rect x="10" y="10" width="440" height="280" rx="12" fill="var(--panel)"/>
+   <text x="230" y="36" font-weight="600" font-size="15" fill="currentColor">Rust · CPU (host)</text>
+   <rect x="490" y="10" width="440" height="280" rx="12" fill="#0b0c0d"/>
+   <text x="710" y="36" font-weight="600" font-size="15" fill="#eef1f3">CUDA C++ · GPU (device)</text>
+   <g fill="var(--card)" stroke="currentColor" stroke-width="1.5">
+    <rect x="40" y="50" width="380" height="44" rx="8"/><rect x="40" y="110" width="380" height="44" rx="8"/><rect x="40" y="170" width="380" height="44" rx="8"/><rect x="40" y="230" width="380" height="44" rx="8"/>
+   </g>
+   <g fill="currentColor">
+    <text x="230" y="77">PyO3 API · Rust crate · C ABI</text>
+    <text x="230" y="137">Graph IR + fusion planner</text>
+    <text x="230" y="197">Codegen: writes CUDA C++ text</text>
+    <text x="230" y="257">cudarc: detect · streams · pool · CUDA Graphs</text>
+   </g>
+   <g stroke="currentColor" stroke-width="1.5"><line x1="230" y1="94" x2="230" y2="108" marker-end="url(#ar3)"/><line x1="230" y1="154" x2="230" y2="168" marker-end="url(#ar3)"/><line x1="230" y1="214" x2="230" y2="228" marker-end="url(#ar3)"/></g>
+   <rect x="520" y="110" width="380" height="44" rx="8" fill="#23282d"/>
+   <text x="710" y="137" fill="#eef1f3">Op templates · kernels/*.cuh</text>
+   <rect x="520" y="170" width="380" height="44" rx="8" fill="#e8251a"/>
+   <text x="710" y="197" fill="#fff" font-weight="600">Fused kernel, one per group</text>
+   <rect x="520" y="230" width="380" height="44" rx="8" fill="#23282d"/>
+   <text x="710" y="257" fill="#eef1f3">User's GPU: shared-mem tiles · registers</text>
+   <g stroke="#eef1f3" stroke-width="1.5"><line x1="710" y1="154" x2="710" y2="168" marker-end="url(#ar3)"/><line x1="710" y1="214" x2="710" y2="228" marker-end="url(#ar3)"/></g>
+   <g stroke="#e8251a" stroke-width="2"><line x1="420" y1="192" x2="518" y2="192" marker-end="url(#ar3r)"/><line x1="420" y1="252" x2="518" y2="252" marker-end="url(#ar3r)"/></g>
+   <text x="470" y="184" font-size="11" font-weight="600" fill="#e8251a">NVRTC</text>
+   <text x="470" y="244" font-size="11" font-weight="600" fill="#e8251a">launch</text>
+  </g>
+ </svg>
+ </div>
+ <figcaption>Two red arrows cross the language boundary: the generated source goes to NVRTC, and the launch goes to the kernel. All unsafe Rust lives in the runtime crate.</figcaption>
+ </figure>
+ <h3 style="margin-top:28px">What actually cuts CPU time</h3>
+ <div class="risks">
+  <div class="rk"><div>Python call per op</div><span>→</span><div>lazy graph, one call per pipeline</div></div>
+  <div class="rk"><div>Compiling every run</div><span>→</span><div>cache keyed by GPU + pipeline hash</div></div>
+  <div class="rk"><div>One launch per op</div><span>→</span><div>fusion + CUDA Graphs</div></div>
+  <div class="rk"><div>cudaMalloc per call</div><span>→</span><div>stream-ordered memory pool</div></div>
+  <div class="rk"><div>Waiting on syncs</div><span>→</span><div>streams + async copies</div></div>
+ </div>
+ <p class="note" style="margin-top:10px">Rust and good C++ run at the same speed. These five design choices are what cut CPU overhead. Rust adds safety and easier packaging.</p>
+</div></section>
+
+<!-- RULES -->
+<section class="band" id="rules"><div class="in">
+ <h2>Fusion rules</h2>
+ <p class="lead">Every op belongs to one of four classes, and its class decides whether it can join the kernel before it.</p>
+ <div class="scroll">
+ <div class="mx" role="table" aria-label="Fusion rules: producer rows, consumer columns">
+  <div class="h rh">producer ↓ consumer →</div><div class="h">Pointwise</div><div class="h">Gather</div><div class="h">Stencil</div><div class="h">Reduction</div>
+  <div class="h rh">Pointwise</div><div class="f">fuse</div><div class="f">fuse inline</div><div class="f">tile + halo</div><div class="e">epilogue</div>
+  <div class="h rh">Gather</div><div class="f">fuse</div><div class="f">compose coords</div><div class="v">v2</div><div class="e">epilogue</div>
+  <div class="h rh">Stencil</div><div class="f">fuse</div><div class="v">v2</div><div class="v">v2 recompute</div><div class="e">epilogue</div>
+  <div class="h rh">Reduction</div><div class="s">split</div><div class="s">split</div><div class="s">split</div><div class="s">split</div>
+ </div>
+ </div>
+ <p class="note" style="margin-top:10px">Reductions need the whole image finished before anything can use the result, so the kernel always ends after one.</p>
+ <div class="ops">
+  <div><h3>Pointwise</h3><div class="chips"><span class="chip">brightness/contrast</span><span class="chip">gamma</span><span class="chip">normalize</span><span class="chip">threshold</span><span class="chip">cvt_color</span><span class="chip">cast</span><span class="chip">LUT</span></div></div>
+  <div><h3>Gather</h3><div class="chips"><span class="chip">resize</span><span class="chip">crop</span><span class="chip">flip</span><span class="chip">warp affine</span><span class="chip">pad</span><span class="chip">HWC↔CHW</span></div></div>
+  <div><h3>Stencil</h3><div class="chips"><span class="chip">Gaussian</span><span class="chip">box</span><span class="chip">Sobel</span><span class="chip">erode/dilate</span><span class="chip">unsharp</span></div></div>
+  <div><h3>Reduction</h3><div class="chips"><span class="chip">histogram</span><span class="chip">mean/std</span><span class="chip">min/max</span><span class="chip">count</span></div></div>
+ </div>
+</div></section>
+
+<!-- USE CASES -->
+<section class="band steel" id="cases"><div class="in">
+ <h2>Four target pipelines</h2>
+ <p class="lead">Each red frame is one fused kernel.</p>
+ <div class="cases" id="caseList"></div>
+</div></section>
+
+<!-- WHERE IT FITS -->
+<section class="band" id="fit"><div class="in">
+ <h2>Where it fits</h2>
+ <p class="lead">These are the libraries to benchmark against and the gap PixelForge fills.</p>
+ <div class="fits">
+  <div class="fit"><h3>Per-op libraries</h3><b>OpenCV CUDA · NPP · CV-CUDA</b><p>Fast single ops, but every op writes its result back to VRAM.</p></div>
+  <div class="fit"><h3>Hand-fused ops</h3><b>DALI crop_mirror_normalize</b><p>Fused, but only for combinations someone wrote by hand.</p></div>
+  <div class="fit"><h3>General compilers</h3><b>Halide · torch.compile</b><p>Powerful, but they need a DSL, a schedule or PyTorch.</p></div>
+  <div class="fit pf"><h3>PixelForge</h3><b>Automatic, image-aware fusion</b><p>A plain op API, a Rust core, Python and C/C++ APIs, and kernels tuned for any NVIDIA GPU.</p></div>
+ </div>
+</div></section>
+
+<!-- ROADMAP -->
+<section class="band soft" id="road"><div class="in">
+ <h2>12-week roadmap</h2>
+ <p class="lead">A suggested pace. Each phase ends with a test that has to pass before you move on.</p>
+ <div class="rm" id="rm"></div>
+</div></section>
+
+<!-- KPIs -->
+<section class="band ink" id="kpi"><div class="in">
+ <h2>What the business cares about</h2>
+ <p class="lead">Measure these in every benchmark run. They turn speed into a cost story.</p>
+ <div class="kp">
+  <div><b>Images / s</b><span>throughput, ↑</span></div>
+  <div><b>p99 latency</b><span>meets line or frame budget, ↓</span></div>
+  <div><b>Peak VRAM</b><span>fewer intermediates, ↓</span></div>
+  <div><b>Launches / image</b><span>less CPU overhead, ↓</span></div>
+  <div><b>GPU utilization</b><span>Nsight Systems, ↑</span></div>
+  <div><b>$ / 1M images</b><span>the headline number, ↓</span></div>
+ </div>
+ <p class="fx">Cost formula: <code>$ per 1M images = GPU $/hr × 1,000,000 ÷ (images/s × 3600)</code></p>
+</div></section>
+
+<!-- STUDY -->
+<section class="band" id="study"><div class="in">
+ <h2>Study path</h2>
+ <p class="lead">Work through it top to bottom. Each topic is tagged with the phase that needs it. Your ticks are saved in this browser.</p>
+ <div class="prog"><span id="pc">0 / 10</span><div class="tr"><i id="pb" style="width:0"></i></div></div>
+ <div class="st" id="st"></div>
+</div></section>
+
+<!-- SETUP -->
+<section class="band steel" id="setup"><div class="in">
+ <h2>Setup, repo and risks</h2>
+ <p class="lead">Develop on Linux in WSL2. No GPU is fixed at build time; kernels compile at runtime for whatever GPU the user has.</p>
+ <div class="chips" style="margin-bottom:20px">
+  <span class="chip" style="background:var(--card)">WSL2 Ubuntu-24.04</span>
+  <span class="chip" style="background:var(--card)">Rust stable (rustup)</span>
+  <span class="chip" style="background:var(--card)">CUDA Toolkit for WSL (NVRTC, no Linux driver)</span>
+  <span class="chip" style="background:var(--card)">cudarc</span>
+  <span class="chip" style="background:var(--card)">PyO3 + maturin</span>
+  <span class="chip" style="background:var(--card)">cbindgen</span>
+  <span class="chip" style="background:var(--card)">Python 3.12 venv</span>
+  <span class="chip" style="background:var(--card)">Apache-2.0</span>
+ </div>
+ <div class="two">
+  <div class="cb"><button class="copy" data-c="tree">Copy</button>
+<pre id="tree">pixelforge/
+├─ crates/
+│  ├─ pf-core/        IR, passes, fusion planner, CPU ref
+│  ├─ pf-codegen/     templates → CUDA source
+│  ├─ pf-runtime/     cudarc: detect, NVRTC, cache,
+│  │                  streams, pool (all unsafe here)
+│  ├─ pf-py/          PyO3 module
+│  └─ pf-capi/        C ABI + generated header
+├─ kernels/           op templates (*.cuh, CUDA C++)
+├─ python/pixelforge/ Python API
+├─ tests/             cargo test + pytest golden
+├─ bench/             criterion + baselines
+├─ examples/          yolo, wafer, video
+├─ docs/              this plan
+├─ Cargo.toml         workspace
+└─ pyproject.toml     maturin</pre></div>
+  <div>
+   <h3>Risks → fixes</h3>
+   <div class="risks">
+    <div class="rk"><div>Slow first call (JIT)</div><span>→</span><div>disk cache + warmup()</div></div>
+    <div class="rk"><div>GPU newer than the toolkit</div><span>→</span><div>emit PTX, driver JIT compiles it</div></div>
+    <div class="rk"><div>Pixels differ from OpenCV</div><span>→</span><div>golden tests, documented borders</div></div>
+    <div class="rk"><div>Register spills in long fusions</div><span>→</span><div>cap group size per GPU limits</div></div>
+    <div class="rk"><div>Unsafe Rust ↔ CUDA boundary</div><span>→</span><div>only inside pf-runtime</div></div>
+    <div class="rk"><div>C++ customers</div><span>→</span><div>C ABI + header via cbindgen</div></div>
+   </div>
+  </div>
+ </div>
+</div></section>
+
+<footer class="band"><div class="in">PixelForge plan · living document in docs/pixelforge-plan.html</div></footer>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Hero data: r = MB read, w = MB written, x = extra external MB read (inputs not from the previous op), g = kernel group when fused, k = output kept
+const P = {
+ ai: {d:'1920×1080 BGR uint8 frame → 640×640 FP16 CHW tensor for a detector.', ops:[
+  {n:'resize 640×640', r:6.22, w:1.23, g:1},
+  {n:'BGR → RGB', r:1.23, w:1.23, g:1},
+  {n:'to float ÷255', r:1.23, w:4.92, g:1},
+  {n:'normalize mean/std', r:4.92, w:4.92, g:1},
+  {n:'HWC → CHW', r:4.92, w:4.92, g:1},
+  {n:'cast FP16', r:4.92, w:2.46, g:1}]},
+ wafer: {d:'4096×4096 16-bit die image → defect mask and defect count.', ops:[
+  {n:'flat-field (dark, gain)', r:100.66, w:67.11, g:1},
+  {n:'Gaussian 5×5', r:67.11, w:67.11, g:1},
+  {n:'diff vs golden die', r:100.66, w:67.11, g:1, x:33.55},
+  {n:'threshold → mask', r:67.11, w:16.78, g:1},
+  {n:'erode 3×3', r:16.78, w:16.78, g:2},
+  {n:'dilate 3×3', r:16.78, w:16.78, g:3, k:1},
+  {n:'count defects', r:16.78, w:0, g:3}]},
+ video: {d:'4K NV12 frame from the decoder → sharpened 1080p FP16 CHW.', ops:[
+  {n:'NV12 → RGB', r:12.44, w:24.88, g:1},
+  {n:'resize 1920×1080', r:24.88, w:6.22, g:1},
+  {n:'blur (unsharp step 1)', r:6.22, w:6.22, g:2},
+  {n:'sharpen combine', r:12.44, w:6.22, g:2},
+  {n:'FP16 + CHW', r:6.22, w:12.44, g:2}]}
+};
+const B = {lap:250, desk:900, dc:3000}; // GB/s, about
+let cur = 'ai', fused = true, gpu = 'desk';
+const us = mb => mb / B[gpu] * 1e3;
+const fmt = v => v >= 100 ? Math.round(v) + '' : v.toFixed(1);
+
+function groups(ops){
+ const m = new Map();
+ for (const o of ops){
+  if (!m.has(o.g)) m.set(o.g, {names:[], r:o.r, w:0, ops:[]});
+  const g = m.get(o.g);
+  if (g.ops.length) g.r += (o.x || 0);
+  g.ops.push(o); g.names.push(o.n);
+ }
+ for (const g of m.values()){
+  const last = g.ops[g.ops.length-1];
+  g.w = g.ops.reduce((s,o) => s + (o.k ? o.w : 0), 0) + (last.k ? 0 : last.w);
+ }
+ return [...m.values()];
+}
+
+function render(){
+ const p = P[cur];
+ const un = p.ops.reduce((s,o) => s + o.r + o.w, 0);
+ const gs = groups(p.ops);
+ const fu = gs.reduce((s,g) => s + g.r + g.w, 0);
+ const max = Math.max(...p.ops.map(o => o.r + o.w));
+ const rows = fused
+  ? gs.map((g,i) => ({k:1, n:'Kernel ' + (i+1) + ': ' + g.names.join(' + '), v:g.r + g.w}))
+  : p.ops.map(o => ({k:0, n:o.n, v:o.r + o.w}));
+ $('#strips').innerHTML = rows.map(r =>
+  '<div class="row' + (r.k ? ' k' : '') + '"><span>' + esc(r.n) + '</span><div class="bar" style="width:' + Math.max(2, r.v / max * 100).toFixed(1) + '%"></div><span class="mb">' + fmt(r.v) + ' MB</span></div>').join('');
+ const mb = fused ? fu : un;
+ $('#ratio').innerHTML = (fused ? (un/fu).toFixed(1) + '×<small>less memory traffic than unfused</small>' : '1.0×<small>baseline: every op is its own kernel</small>');
+ $('#fl').textContent = fused ? gs.length : p.ops.length;
+ $('#fm').textContent = fmt(mb) + ' MB';
+ $('#ft').textContent = fmt(us(mb)) + ' µs';
+ $('#pdesc').textContent = p.d + ' GPU bandwidth used: about ' + B[gpu].toLocaleString() + ' GB/s.';
+ for (const k of Object.keys(B)) $('#g-' + k).setAttribute('aria-pressed', k === gpu);
+ for (const k of Object.keys(P)) $('#p-' + k).setAttribute('aria-pressed', k === cur);
+ $('#sw').setAttribute('aria-pressed', fused);
+ $('#sw').textContent = fused ? 'Fused' : 'Unfused';
+}
+for (const k of Object.keys(P)) $('#p-' + k).addEventListener('click', () => { cur = k; render(); });
+$('#sw').addEventListener('click', () => { fused = !fused; render(); });
+for (const k of Object.keys(B)) $('#g-' + k).addEventListener('click', () => { gpu = k; render(); });
+render();
+
+// Use cases: arrays of kernels (each a list of steps); strings outside kernels are I/O
+const C = [
+ {t:'AI inference preprocessing', in:'decoded frame', k:[['resize / letterbox','BGR→RGB','÷255','normalize','HWC→CHW','FP16']], out:'TensorRT / PyTorch', m:'Target: preprocessing well under 1 ms per frame, with the CPU taken out of the loop.'},
+ {t:'Semiconductor defect detection', in:'16-bit die tile', k:[['flat-field','Gaussian','diff vs golden','threshold'],['erode'],['dilate','count']], out:'defect mask + count', m:'Target: more tiles per second, which means more wafers per hour on the same GPU.'},
+ {t:'Industrial quality inspection', in:'camera frame', k:[['ROI crop','normalize lighting','Sobel','threshold','stats']], out:'pass / fail', m:'Target: p99 latency inside the line’s takt time.'},
+ {t:'Real-time video', in:'NV12 from NVDEC', k:[['NV12→RGB','resize'],['unsharp','FP16 + CHW']], out:'model / encoder', m:'Budget: 16.7 ms per frame at 60 FPS, with room left for the model.'}
+];
+$('#caseList').innerHTML = C.map(c =>
+ '<div class="case"><h3>' + esc(c.t) + '</h3><div class="flow"><span class="io">' + esc(c.in) + ' →</span>' +
+ c.k.map((g,i) => '<span class="grp" data-k="kernel ' + (i+1) + '">' + g.map(s => '<span class="chip">' + esc(s) + '</span>').join('') + '</span>').join('<span class="io">→</span>') +
+ '<span class="io">→ ' + esc(c.out) + '</span></div><p class="m">' + esc(c.m) + '</p></div>').join('');
+
+// Roadmap: s = start week (0-based), l = length in weeks
+const R = [
+ {p:'P0 Setup', s:0, l:1, x:'WSL2, Rust workspace, CUDA toolkit, CI, CPU reference. Exit: an NVRTC kernel runs on the detected GPU through cudarc.'},
+ {p:'P1 Core kernels', s:1, l:2, x:'About 12 ops as CUDA C++ templates, plus a tensor type. Exit: they match OpenCV; baseline numbers recorded.'},
+ {p:'P2 Graph + Python', s:3, l:2, x:'Lazy Pipeline and IR in Rust, PyO3, DLPack. Exit: pipe(torch_tensor) works (unfused).'},
+ {p:'P3 Fusion v1', s:5, l:2, k:1, x:'Pointwise and gather fusion, NVRTC for the detected arch, cache, explain(). Exit: preprocessing runs as 1 kernel.'},
+ {p:'P4 Stencil + runtime', s:7, l:2, k:1, x:'Tile + halo, per-GPU autotune, streams, CUDA Graphs, batching. Exit: overlap visible in Nsight.'},
+ {p:'P5 Benchmarks', s:9, l:1, x:'vs OpenCV CUDA, NPP, CV-CUDA, torchvision, torch.compile, on 2+ GPU classes. Exit: report with roofline.'},
+ {p:'P6 Demos + v0.1', s:10, l:2, x:'YOLO preprocessing, MVTec AD demo, docs, maturin wheels, C header. Exit: pip install + README charts.'}
+];
+$('#rm').innerHTML = '<div class="wk">' + Array.from({length:12}, (_,i) => '<span>w' + (i+1) + '</span>').join('') + '</div>' +
+ R.map(r => '<div class="ph' + (r.k ? ' k' : '') + '"><b>' + esc(r.p) + '</b><div><div class="tr"><i style="left:' + (r.s/12*100) + '%;width:' + (r.l/12*100) + '%"></i></div><p>' + esc(r.x) + '</p></div></div>').join('');
+
+// Study path
+const S = [
+ {id:'gpu', t:'GPU architecture + CUDA basics', g:'threads, warps, blocks, memory hierarchy, coalescing', r:'PMPP 4th ed. + CUDA Programming Guide', u:'https://docs.nvidia.com/cuda/cuda-c-programming-guide/', ph:'P0–P1'},
+ {id:'perf', t:'Performance model', g:'roofline, bandwidth-bound kernels, occupancy', r:'CUDA Best Practices Guide', u:'https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/', ph:'P1, P5'},
+ {id:'img', t:'Image processing basics', g:'convolution, interpolation, color spaces, morphology, borders', r:'Szeliski, Computer Vision 2e', u:'https://szeliski.org/Book/', ph:'P1'},
+ {id:'tile', t:'Shared-memory tiling', g:'halos, separable filters, bank conflicts', r:'PMPP convolution + stencil chapters', u:'', ph:'P4'},
+ {id:'ir', t:'Fusion compilers', g:'DAG IR, producer–consumer fusion, schedules', r:'Halide (paper + docs)', u:'https://halide-lang.org/', ph:'P2–P3'},
+ {id:'rust', t:'Rust FFI + unsafe + cudarc', g:'raw pointers, Send/Sync, safe wrappers around the CUDA driver', r:'The Rustonomicon', u:'https://doc.rust-lang.org/nomicon/', ph:'P0–P2'},
+ {id:'jit', t:'Runtime compilation', g:'NVRTC, compiling for the detected arch, PTX fallback, caching', r:'NVRTC docs', u:'https://docs.nvidia.com/cuda/nvrtc/', ph:'P3'},
+ {id:'async', t:'Async execution', g:'streams, events, pinned memory, CUDA Graphs, memory pools', r:'CUDA Programming Guide', u:'https://docs.nvidia.com/cuda/cuda-c-programming-guide/', ph:'P4'},
+ {id:'py', t:'Python bindings + interop', g:'PyO3, maturin, DLPack', r:'PyO3 user guide', u:'https://pyo3.rs/', ph:'P2, P6'},
+ {id:'test', t:'Testing + benchmarking', g:'cargo test, pytest, criterion, Nsight Systems/Compute', r:'criterion docs', u:'https://docs.rs/criterion', ph:'all'},
+ {id:'dom', t:'The domain', g:'inference preprocessing, inspection, defect detection', r:'MVTec AD dataset, CV-CUDA', u:'https://www.mvtec.com/company/research/datasets/mvtec-ad', ph:'P6'}
+];
+let done = {};
+try { done = JSON.parse(localStorage.getItem('pf-study') || '{}') || {}; } catch (e) { done = {}; }
+$('#st').innerHTML = S.map(s =>
+ '<label for="s-' + s.id + '"><input type="checkbox" id="s-' + s.id + '"' + (done[s.id] ? ' checked' : '') + '><div><b>' + esc(s.t) + '</b><span>' + esc(s.g) + '</span><br>' +
+ (s.u ? '<a href="' + esc(s.u) + '" target="_blank" rel="noopener">' + esc(s.r) + '</a>' : '<span>' + esc(s.r) + '</span>') + '</div><em>' + esc(s.ph) + '</em></label>').join('');
+function prog(){
+ const n = S.filter(s => done[s.id]).length;
+ $('#pc').textContent = n + ' / ' + S.length + ' studied';
+ $('#pb').style.width = (n / S.length * 100) + '%';
+}
+for (const s of S) $('#s-' + s.id).addEventListener('change', e => {
+ done[s.id] = e.target.checked;
+ try { localStorage.setItem('pf-study', JSON.stringify(done)); } catch (err) {}
+ prog();
+});
+prog();
+
+// Copy buttons
+for (const b of document.querySelectorAll('.copy')) b.addEventListener('click', async () => {
+ try { await navigator.clipboard.writeText(document.getElementById(b.dataset.c).textContent); b.textContent = 'Copied'; }
+ catch (e) { b.textContent = 'Select + copy'; }
+ setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+});
+}
+</script>
+</body>
+</html>
