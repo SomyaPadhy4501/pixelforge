@@ -1,41 +1,59 @@
 #include "ops.h"
 
-__global__ void pipeline_kernel(Pixel* pixels, long count, const Op* ops, int n_ops) {
-    long i = blockIdx.x * (long)blockDim.x + threadIdx.x;
-    if (i >= count) return;
+static Pixel* buffer_a = nullptr;
+static Pixel* buffer_b = nullptr;
+static long buffer_pixels = 0;
+static Op* gpu_ops = nullptr;
+static int gpu_op_count = 0;
 
-    Pixel p = pixels[i];
-    for (int k = 0; k < n_ops; k++) {
-        p = apply_op(p, ops[k]);
-    }
-    pixels[i] = p;
+__global__ void stage_kernel(const Pixel* src, Pixel* dst, Stage s, const Op* ops) {
+    int x = blockIdx.x * blockDim.x + threadIdx.x;
+    int y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= s.out_w || y >= s.out_h) return;
+
+    dst[y * s.out_w + x] = stage_pixel(src, s, ops, x, y);
 }
 
-bool run_cuda(Pixel* pixels, long count, const Op* ops, int n_ops) {
-    size_t pixel_bytes = count * sizeof(Pixel);
-    size_t op_bytes = n_ops * sizeof(Op);
-
-    Pixel* gpu_pixels = nullptr;
-    Op* gpu_ops = nullptr;
-    if (cudaMalloc(&gpu_pixels, pixel_bytes) != cudaSuccess) return false;
-    if (cudaMalloc(&gpu_ops, op_bytes) != cudaSuccess) {
-        cudaFree(gpu_pixels);
-        return false;
+bool run_cuda(const Pixel* src, Pixel* dst, const Stage* stages, int n_stages, const Op* ops, int n_ops) {
+    long in_count = long(stages[0].in_w) * stages[0].in_h;
+    long out_count = long(stages[n_stages - 1].out_w) * stages[n_stages - 1].out_h;
+    long biggest = in_count;
+    for (int i = 0; i < n_stages; i++) {
+        long count = long(stages[i].out_w) * stages[i].out_h;
+        if (count > biggest) biggest = count;
     }
 
-    cudaMemcpy(gpu_pixels, pixels, pixel_bytes, cudaMemcpyHostToDevice);
-    cudaMemcpy(gpu_ops, ops, op_bytes, cudaMemcpyHostToDevice);
-
-    int threads = 256;
-    long blocks = (count + threads - 1) / threads;
-    pipeline_kernel<<<blocks, threads>>>(gpu_pixels, count, gpu_ops, n_ops);
-
-    cudaError_t status = cudaGetLastError();
-    if (status == cudaSuccess) {
-        status = cudaMemcpy(pixels, gpu_pixels, pixel_bytes, cudaMemcpyDeviceToHost);
+    if (biggest > buffer_pixels) {
+        cudaFree(buffer_a);
+        cudaFree(buffer_b);
+        buffer_pixels = 0;
+        if (cudaMalloc(&buffer_a, biggest * sizeof(Pixel)) != cudaSuccess) return false;
+        if (cudaMalloc(&buffer_b, biggest * sizeof(Pixel)) != cudaSuccess) return false;
+        buffer_pixels = biggest;
+    }
+    if (n_ops > gpu_op_count) {
+        cudaFree(gpu_ops);
+        gpu_op_count = 0;
+        if (cudaMalloc(&gpu_ops, n_ops * sizeof(Op)) != cudaSuccess) return false;
+        gpu_op_count = n_ops;
     }
 
-    cudaFree(gpu_pixels);
-    cudaFree(gpu_ops);
-    return status == cudaSuccess;
+    Pixel* a = buffer_a;
+    Pixel* b = buffer_b;
+    cudaMemcpy(a, src, in_count * sizeof(Pixel), cudaMemcpyHostToDevice);
+    cudaMemcpy(gpu_ops, ops, n_ops * sizeof(Op), cudaMemcpyHostToDevice);
+
+    for (int i = 0; i < n_stages; i++) {
+        Stage s = stages[i];
+        dim3 threads(16, 16);
+        dim3 blocks((s.out_w + 15) / 16, (s.out_h + 15) / 16);
+        stage_kernel<<<blocks, threads>>>(a, b, s, gpu_ops);
+
+        Pixel* swap = a;
+        a = b;
+        b = swap;
+    }
+
+    return cudaGetLastError() == cudaSuccess &&
+           cudaMemcpy(dst, a, out_count * sizeof(Pixel), cudaMemcpyDeviceToHost) == cudaSuccess;
 }

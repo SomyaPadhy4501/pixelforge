@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PixelForge</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --line: #e1e4e8; --text: #1c2127; --muted: #69727c;
+    --accent: #2563eb; --accent-soft: #e8efff; --pass-a: #ffffff; --pass-b: #f7f9fc;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 18px; }
+  header span { color: var(--muted); }
+  .chip { margin-left: auto; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  main { display: grid; grid-template-columns: 240px 310px minmax(0, 1fr); gap: 14px; padding: 14px 20px; align-items: start; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .group { margin-bottom: 14px; }
+  .group h3 { margin: 0; font-size: 13px; text-transform: capitalize; }
+  .group p { margin: 1px 0 6px; font-size: 12px; color: var(--muted); }
+  .buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+  button, .file { font: inherit; font-size: 12px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); cursor: pointer; }
+  button:hover, .file:hover { border-color: var(--accent); color: var(--accent); }
+  .file input { display: none; }
+  .presets { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+  .pass { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+  .pass:nth-child(odd) { background: var(--pass-a); }
+  .pass:nth-child(even) { background: var(--pass-b); }
+  .pass-title { padding: 5px 9px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .step { display: flex; align-items: center; gap: 6px; padding: 6px 9px; flex-wrap: wrap; }
+  .step + .step { border-top: 1px dashed var(--line); }
+  .step .name { flex: 1; font-weight: 500; }
+  .step label { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 3px; }
+  .step input { width: 56px; font: inherit; font-size: 12px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; }
+  .step button { padding: 0 7px; line-height: 20px; }
+  .empty { color: var(--muted); font-size: 13px; }
+  .summary { margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .source { display: flex; gap: 6px; align-items: center; margin-bottom: 12px; }
+  .source span { font-size: 12px; color: var(--muted); }
+  .images { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  figure { margin: 0; }
+  figcaption { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  figure img { width: 100%; height: 360px; object-fit: contain; background: #eceef1; border-radius: 6px; display: block; }
+  figure img:not([src]) { visibility: hidden; }
+  .stats { margin-top: 14px; }
+  .bar-row { display: grid; grid-template-columns: 150px 1fr 70px; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 13px; }
+  .bar { height: 12px; border-radius: 3px; background: #c9ced5; min-width: 2px; }
+  .bar.gpu { background: #9db8f5; }
+  .bar.fused { background: var(--accent); }
+  .bar-row b { text-align: right; font-variant-numeric: tabular-nums; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .error { color: #b42318; }
+  a.download { font-size: 12px; color: var(--accent); }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } figure img { height: 260px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>PixelForge</h1>
+  <span>build a pipeline, run it on CPU and GPU</span>
+  <div class="chip" id="backend">GPU: …</div>
+</header>
+
+<main>
+  <section>
+    <h2>Operations</h2>
+    <div id="palette"></div>
+  </section>
+
+  <section>
+    <h2>Your pipeline</h2>
+    <div class="presets">
+      <button data-preset="wafer">Wafer defects</button>
+      <button data-preset="ai">AI preprocessing</button>
+      <button data-preset="factory">Factory camera</button>
+      <button data-preset="vintage">Vintage photo</button>
+      <button data-preset="clear">Clear</button>
+    </div>
+    <div id="chain"></div>
+    <div class="summary" id="summary"></div>
+  </section>
+
+  <section>
+    <div class="source">
+      <label class="file">Upload photo<input type="file" id="upload" accept="image/*"></label>
+      <button id="sample">Use sample wafer</button>
+      <span id="status"></span>
+    </div>
+    <div class="images">
+      <figure><figcaption id="before-label">Before</figcaption><img id="before" alt="input image"></figure>
+      <figure><figcaption id="after-label">After</figcaption><img id="after" alt="processed image"></figure>
+    </div>
+    <div class="stats" id="stats"></div>
+  </section>
+</main>
+
+<script>
+const GROUP_NOTES = {
+  "colour": "Changes one pixel at a time. Any number of these fuse into one pass.",
+  "neighbourhood": "Reads the pixels around each pixel, so it starts a new pass.",
+  "geometry": "Moves pixels or changes the size, so it starts a new pass.",
+  "whole image": "Needs the whole image first, so it runs on the CPU.",
+};
+
+const PRESETS = {
+  wafer: [["grayscale"], ["gaussian_blur", [2]], ["edges"], ["threshold", [60]]],
+  ai: [["resize", [640, 640]], ["contrast", [1.2]], ["saturation", [1.1]]],
+  factory: [["median", [1]], ["equalize"], ["sharpen", [1]]],
+  vintage: [["sepia"], ["contrast", [1.1]], ["vignette", [0.7]], ["gaussian_blur", [1]]],
+  clear: [],
+};
+
+let groups = {};
+let groupOf = {};
+let chain = [];
+let busy = false;
+let again = false;
+let timer = null;
+
+const $ = (id) => document.getElementById(id);
+
+function defaults(name) {
+  return Object.values(groups[groupOf[name]][name]);
+}
+
+function buildPalette() {
+  for (const [group, ops] of Object.entries(groups)) {
+    const box = document.createElement("div");
+    box.className = "group";
+    box.innerHTML = `<h3></h3><p></p><div class="buttons"></div>`;
+    box.querySelector("h3").textContent = group;
+    box.querySelector("p").textContent = GROUP_NOTES[group];
+    for (const name of Object.keys(ops)) {
+      groupOf[name] = group;
+      const button = document.createElement("button");
+      button.textContent = name.replaceAll("_", " ");
+      button.onclick = () => { chain.push({ name, values: defaults(name) }); changed(); };
+      box.querySelector(".buttons").append(button);
+    }
+    $("palette").append(box);
+  }
+}
+
+function splitIntoPasses() {
+  const passes = [];
+  for (let i = 0; i < chain.length; i++) {
+    const group = groupOf[chain[i].name];
+    const last = passes[passes.length - 1];
+    if (group === "colour" && last && last.kind !== "whole image") last.steps.push(i);
+    else passes.push({ kind: group, steps: [i] });
+  }
+  return passes;
+}
+
+function renderChain() {
+  $("chain").innerHTML = "";
+  if (chain.length === 0) {
+    $("chain").innerHTML = `<p class="empty">Click an operation on the left, or pick a preset.</p>`;
+  }
+  splitIntoPasses().forEach((pass, number) => {
+    const box = document.createElement("div");
+    box.className = "pass";
+    const title = document.createElement("div");
+    title.className = "pass-title";
+    title.textContent = `Pass ${number + 1}` + (pass.kind === "whole image" ? " · CPU" : pass.steps.length > 1 ? ` · ${pass.steps.length} ops fused` : "");
+    box.append(title);
+
+    for (const i of pass.steps) {
+      const step = chain[i];
+      const row = document.createElement("div");
+      row.className = "step";
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = step.name.replaceAll("_", " ");
+      row.append(name);
+
+      Object.keys(groups[groupOf[step.name]][step.name]).forEach((param, k) => {
+        const label = document.createElement("label");
+        label.textContent = param;
+        const input = document.createElement("input");
+        input.type = "number";
+        input.step = "any";
+        input.value = step.values[k];
+        input.oninput = () => { step.values[k] = Number(input.value); changed(false); };
+        label.append(input);
+        row.append(label);
+      });
+
+      const remove = document.createElement("button");
+      remove.textContent = "×";
+      remove.title = "remove";
+      remove.onclick = () => { chain.splice(i, 1); changed(); };
+      row.append(remove);
+      box.append(row);
+    }
+    $("chain").append(box);
+  });
+  const passes = splitIntoPasses().length;
+  const ops = chain.length === 1 ? "1 operation" : `${chain.length} operations`;
+  const runs = passes === 1 ? "1 pass" : `${passes} passes`;
+  $("summary").textContent = chain.length ? `${ops} → ${runs} over the image` : "";
+}
+
+function changed(redraw = true) {
+  if (redraw) renderChain();
+  clearTimeout(timer);
+  timer = setTimeout(run, 250);
+}
+
+function bar(label, ms, longest, kind) {
+  return `<div class="bar-row"><span>${label}</span><div class="bar ${kind}" style="width:${(ms / longest) * 100}%"></div><b>${ms.toFixed(1)} ms</b></div>`;
+}
+
+function compare(slow, fast, what) {
+  const ratio = slow / fast;
+  return ratio >= 1 ? `${ratio.toFixed(1)}× faster than ${what}` : `${(1 / ratio).toFixed(1)}× slower than ${what}`;
+}
+
+function showStats(data) {
+  $("after-label").innerHTML = `After · ${data.width} × ${data.height} · <a class="download" download="pixelforge.png" href="${data.image}">download</a>`;
+  if (data.ops === 0) {
+    $("stats").innerHTML = "";
+    return;
+  }
+
+  const longest = Math.max(data.cpu_ms, data.separate_ms || 0, data.gpu_ms || 0);
+  let html = bar("CPU, all cores", data.cpu_ms, longest, "");
+  if (data.gpu_ms === undefined) {
+    $("stats").innerHTML = html + `<p class="note">No GPU backend was built, so only the CPU ran.</p>`;
+    return;
+  }
+
+  html += bar("GPU, one op at a time", data.separate_ms, longest, "gpu");
+  html += bar("GPU, fused", data.gpu_ms, longest, "fused");
+  let note = `GPU fused is ${compare(data.cpu_ms, data.gpu_ms, "the CPU")}`;
+  if (data.ops > 1) note += ` and ${compare(data.separate_ms, data.gpu_ms, "one op at a time")}`;
+  note += data.difference === 0 ? ". CPU and GPU pixels are identical." : `. CPU and GPU pixels differ by up to ${data.difference}.`;
+  $("stats").innerHTML = html + `<p class="note">${note}</p>`;
+}
+
+async function run() {
+  if (busy) { again = true; return; }
+  busy = true;
+  $("status").textContent = "running…";
+  $("status").className = "";
+  try {
+    const ops = chain.map((step) => [step.name, step.values.map(Number)]);
+    const response = await fetch("/run", { method: "POST", body: JSON.stringify({ ops }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    $("after").src = data.image;
+    showStats(data);
+    $("status").textContent = "";
+  } catch (error) {
+    $("status").textContent = error.message;
+    $("status").className = "error";
+  }
+  busy = false;
+  if (again) { again = false; run(); }
+}
+
+async function useSample() {
+  const data = await (await fetch("/sample")).json();
+  $("before").src = data.image;
+  $("before-label").textContent = "Before · sample wafer";
+  changed(false);
+}
+
+$("upload").onchange = async () => {
+  const file = $("upload").files[0];
+  if (!file) return;
+  $("status").textContent = "uploading…";
+  const response = await fetch("/upload", { method: "POST", body: file });
+  const data = await response.json();
+  if (!response.ok) { $("status").textContent = data.error; $("status").className = "error"; return; }
+  $("before").src = URL.createObjectURL(file);
+  $("before-label").textContent = `Before · ${data.width} × ${data.height}`;
+  changed(false);
+};
+
+$("sample").onclick = useSample;
+
+document.querySelectorAll("[data-preset]").forEach((button) => {
+  button.onclick = () => {
+    chain = PRESETS[button.dataset.preset].map(([name, values]) => ({ name, values: values || defaults(name) }));
+    changed();
+  };
+});
+
+async function start() {
+  const info = await (await fetch("/ops")).json();
+  groups = info.groups;
+  $("backend").textContent = "GPU: " + info.backend;
+  buildPalette();
+  chain = PRESETS.wafer.map(([name, values]) => ({ name, values: values || defaults(name) }));
+  renderChain();
+  await useSample();
+}
+
+start();
+</script>
+</body>
+</html>

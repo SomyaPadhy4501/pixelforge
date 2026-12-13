@@ -1,17 +1,17 @@
 # PixelForge
 
-PixelForge is a small open-source library that runs image operations (brighten, contrast, grayscale, invert, threshold) on the GPU, on **NVIDIA (CUDA)** or **Apple (Metal)**, from **Python**.
+PixelForge is a small open-source image processing library. It runs **26 image operations** on the CPU, on **NVIDIA GPUs (CUDA)** or on **Apple GPUs (Metal)**, and you call it from **Python**. It also comes with a **command-line tool** and a **browser app**.
 
-Its main idea is **fusion**: a whole chain of operations runs in **one pass** over the image, instead of one pass per operation. Each pixel is read once, goes through every step, and is written once. This means less memory traffic, which makes it faster on the same hardware.
+Its main idea is **fusion**: when operations can share a pass, a whole chain of them runs in **one pass** over the image instead of one pass per operation. Each pixel is read once, goes through every step, and is written once. Less memory traffic means more images per second on the same hardware.
 
 ```python
 import pixelforge as pf
 
-result = pf.Pipeline().brighten(20).contrast(1.3).grayscale().run(image)
+result = pf.Pipeline().grayscale().gaussian_blur(2).edges().threshold(60).run(image)
 ```
 
 Status:
-- The CPU and CUDA paths are tested.
+- The CPU and CUDA paths are tested: every operation gives **exactly the same pixels** on both.
 - The Metal path is written but still has to be tested on a Mac.
 - The plan page is [`docs/pixelforge-plan.html`](docs/pixelforge-plan.html).
 
@@ -20,31 +20,33 @@ Status:
 ## 1. The files
 
 ```
-ops.h             the pixel maths, written once, shared by CPU, CUDA and Metal
-pixelforge.cpp    the C++ library: CPU loop + picks CPU or GPU
-cuda_backend.cu   runs the maths on an NVIDIA GPU
-metal_backend.mm  runs the maths on an Apple GPU
-pixelforge.py     the Python API (Pipeline)
-demo.py           example: load a photo, process it, time CPU vs GPU, save it
+ops.h             the pixel maths for every operation, written once, shared by CPU, CUDA and Metal
+pixelforge.cpp    the C++ library: plans the passes, runs them on CPU threads or the GPU
+cuda_backend.cu   runs the passes on an NVIDIA GPU
+metal_backend.mm  runs the passes on an Apple GPU
+pixelforge.py     the Python API (Pipeline) and the list of operations
+cli.py            command-line tool: photo in, photo out, with CPU vs GPU timings
+app.py            the browser app's small web server
+app.html          the browser app's page
 Makefile          one command to build the library
 ```
 
-The pixel maths in `ops.h` is all our own code. The only outside packages are **Pillow** (to read and write image files) and **NumPy** (to hold the pixels in Python), which are what Python users already have.
+All the image maths is our own C++ code. The only outside packages are **Pillow** (to read and write image files) and **NumPy** (to hold the pixels in Python), which Python users already have.
 
 ## 2. How it fits together
 
 ```
-demo.py (your program)
+cli.py / app.py / your own program
    │  loads photo.jpg with Pillow → NumPy array of pixels
    ▼
-pixelforge.py  (Python API)
-   │  turns .brighten(20).contrast(1.3)… into a list of Ops
-   │  passes the pixels' memory address + the Op list to C++  (no copy)
+pixelforge.py   Pipeline().grayscale().gaussian_blur(2)…   → a list of Ops
+   │  passes the pixels' memory address + the Op list to C++ (no copy)
    ▼
 pixelforge.cpp  pf_run(...)
-   │  device="cpu" → run_cpu      device="gpu" → run_cuda or run_metal
+   │  1. plan:  group the Ops into passes
+   │  2. run:   each pass on CPU threads, or on the GPU (run_cuda / run_metal)
    ▼
-ops.h  apply_op(pixel, op)   ← the same maths everywhere
+ops.h  stage_pixel(...)   ← the same maths everywhere
 ```
 
 ## 3. The building blocks
@@ -70,135 +72,225 @@ A NumPy array of shape `(height, width, 3)` with type `uint8` has exactly this l
 
 ### An operation
 ```cpp
-struct Op { int code; float value; };
+struct Op { int code; float a, b, c, d; };
 ```
-- An `Op` says **which** operation to run (`code`) and **how much** (`value`).
-- For example, `{OP_BRIGHTEN, 20}` means brighten by 20.
+- `code` says **which** operation (for example `OP_BRIGHTEN`).
+- `a, b, c, d` are its settings. Most operations use only `a` (brighten by `a`). `crop` uses all four: x, y, width, height.
 - A pipeline is just a list of `Op`s.
 
-## 4. `ops.h`: the maths (shared by everything)
+## 4. The 26 operations, in 4 families
 
-| Op | Maths per channel | Example |
-|---|---|---|
-| brighten(v) | `x + v` | 100 → 120 |
-| contrast(k) | `(x − 128) × k + 128` | pushes values away from middle gray |
-| grayscale | `0.299·r + 0.587·g + 0.114·b` into all 3 channels | eyes are most sensitive to green |
-| invert | `255 − x` | 0 ↔ 255 |
-| threshold(t) | gray > t ? 255 : 0 | black-and-white mask |
+The family decides how an operation can be fused.
+
+| Family | Operations | What each output pixel needs | Fusion |
+|---|---|---|---|
+| **Colour** | brighten, contrast, grayscale, invert, threshold, sepia, saturation, hue shift, channel red / green / blue, posterize, vignette | only **its own** pixel | any number fuse into one pass |
+| **Neighbourhood** | box blur, gaussian blur, median, sharpen, edges (Sobel), emboss | the pixels **around** it | starts a new pass |
+| **Geometry** | flip horizontal / vertical, rotate 90° CW / CCW, crop, resize | a pixel from **another place** | starts a new pass |
+| **Whole image** | equalize, dither | the **whole image** first | runs on the CPU |
+
+(Threshold is an extra 27th operation that wasn't in the original app.)
+
+### Colour maths (`apply_op` in `ops.h`)
+
+| Op | Maths per pixel |
+|---|---|
+| brighten(v) | `x + v` on r, g and b |
+| contrast(k) | `(x − 128) × k + 128` |
+| grayscale | `gray = 0.299·r + 0.587·g + 0.114·b` into all 3 channels |
+| invert | `255 − x` |
+| threshold(t) | `gray > t ? 255 : 0` |
+| sepia | a fixed 3×3 mix of r, g, b that gives a brown tone |
+| saturation(k) | `gray + (x − gray) × k`: 0 is gray, 1 is unchanged, above 1 is more colourful |
+| hue_shift(deg) | rotates colours around the gray axis using `cos` and `sin` of the angle |
+| channel_red / green / blue | keep one channel, set the other two to 0 |
+| posterize(n) | round each channel to one of `n` levels |
+| vignette(s) | darken by `1 − s × (distance from centre)² / 2` |
 
 **`clamp255`:** a byte can only hold 0 to 255. Without a guard, 250 + 40 = 290 would wrap around to 34, turning a bright pixel almost black. `clamp255` keeps every result inside 0–255, so 290 becomes 255.
 
-**`apply_op(pixel, op)`:**
-- Converts the pixel to `float` numbers.
-- Runs the one operation chosen by `op.code`.
-- Clamps the result and returns a new pixel.
+### Neighbourhood maths (`gather_pixel` in `ops.h`)
+Each output pixel looks at a square of pixels around (x, y). Pixels past the edge are replaced by the nearest edge pixel (`read_pixel`).
 
-**Why one file works on CPU, CUDA and Metal:**
-- `PF_FN` becomes `__host__ __device__ inline` when compiled by CUDA. This tells CUDA the function may run on both the CPU and the GPU.
-- Everywhere else, `PF_FN` becomes just `inline`.
-- `#ifndef __METAL_VERSION__` skips `<cstdint>` when Metal compiles the file, because Metal already knows `uint8_t`.
-- The op codes are `#define`s, which work the same way in all three languages.
+| Op | How |
+|---|---|
+| box_blur(r) | average of the (2r+1)×(2r+1) square |
+| gaussian_blur(r) | weighted average; the weights come from a row of Pascal's triangle (1 2 1, 1 4 6 4 1, …), so the centre counts most. Whole-number weights keep CPU and GPU exactly equal |
+| median(r) | sort the square's values and take the middle one; this removes salt-and-pepper noise but keeps edges sharp |
+| sharpen(k) | centre × (1 + 4k), minus k × each of the 4 direct neighbours |
+| edges | Sobel: how fast brightness changes left↔right (`gx`) and up↔down (`gy`); result `|gx| + |gy|` |
+| emboss | the 3×3 weights −2 −1 0 / −1 1 1 / 0 1 2, which make edges look raised |
 
-## 5. Fusion: the core idea
+### Geometry maths (also `gather_pixel`)
+Each output pixel at (x, y) asks: **which input pixel lands here?**
 
-Each backend runs the same small loop:
+| Op | Reads input pixel |
+|---|---|
+| flip_horizontal | (w − 1 − x, y) |
+| flip_vertical | (x, h − 1 − y) |
+| rotate_cw | (y, h − 1 − x); the output is h × w |
+| rotate_ccw | (w − 1 − y, x); the output is h × w |
+| crop(x0, y0, cw, ch) | (x + x0, y + y0); the box is trimmed to fit inside the image |
+| resize(nw, nh) | the 4 nearest input pixels, blended by distance (**bilinear**) |
+
+### Whole-image maths (`pixelforge.cpp`, CPU only)
+- **equalize:** counts how many pixels have each value (a **histogram**), then spreads the values so all 0–255 are used. No pixel can change until **every** pixel has been counted.
+- **dither(n):** rounds each channel to `n` levels and pushes the rounding error onto the next pixels (Floyd–Steinberg). Each pixel depends on the error from the one before it, so it can't be split across thousands of threads.
+
+## 5. Planning passes (the fusion rule)
+
+`plan_stages` in `pixelforge.cpp` walks the Op list once:
+- A **colour** op joins the pass before it.
+- A **neighbourhood**, **geometry** or **whole-image** op starts a new pass.
+
+```
+grayscale → gaussian_blur(2) → edges → threshold(60)
+
+Pass 1: grayscale
+Pass 2: gaussian_blur
+Pass 3: edges + threshold           ← 2 ops, 1 pass
+```
+
+Each pass is a `Stage`:
+```cpp
+struct Stage {
+    Op gather;              // the neighbourhood/geometry op that starts the pass (or OP_NONE)
+    int first_op, op_count; // the colour ops fused onto the end of it
+    int in_w, in_h;         // size going in
+    int out_w, out_h;       // size coming out (rotate, crop and resize change it)
+};
+```
+
+And **one function in `ops.h` runs a whole pass for one output pixel**. The CPU, CUDA and Metal all call it:
 
 ```cpp
-Pixel p = pixels[i];              // read the pixel ONCE
-for (int k = 0; k < n_ops; k++)
-    p = apply_op(p, ops[k]);      // all steps, still in fast local storage
-pixels[i] = p;                    // write it ONCE
+Pixel stage_pixel(src, stage, ops, x, y) {
+    Pixel p = gather_pixel(src, ...stage.gather..., x, y);   // read: itself, its neighbours, or a moved pixel
+    for (each colour op in this stage)
+        p = apply_op(p, op, x, y, ...);                       // every colour step, in fast local storage
+    return p;                                                 // written ONCE
+}
 ```
 
 ```
-One op at a time:  memory → brighten → memory → contrast → memory → grayscale → memory
-Fused:             memory → brighten → contrast → grayscale → memory
+One op at a time:  memory → gray → memory → blur → memory → edges → memory → threshold → memory
+PixelForge:        memory → gray → memory → blur → memory → edges + threshold → memory
 ```
 
-Image operations do very little maths per pixel, so the slow part is **moving the image through memory**. Fusion moves it once, however many steps there are.
+Image operations do very little maths per pixel, so the slow part is **moving the image through memory**. Fusion removes the trips that aren't needed.
 
 ## 6. `pixelforge.cpp`: the library entry point
 
-- **`run_cpu`:** the fused loop above, run over every pixel on the CPU.
-- **`pf_run(data, width, height, ops, n_ops, use_gpu)`:** the one function Python calls.
-  - `reinterpret_cast<Pixel*>(data)` says "treat these raw bytes as Pixels". This works because both are r, g, b, r, g, b, …
-  - If `use_gpu` is 0, it calls `run_cpu`.
-  - Otherwise it calls `run_cuda` or `run_metal`, depending on how the library was built.
-  - It returns 0 for success and −1 for failure.
-- **`pf_backend()`:** tells Python which GPU backend was built in: `"cuda"`, `"metal"` or `"none"`.
+- **`plan_stages`:** turns the Op list into passes (above) and works out each pass's output size.
+- **`run_cpu`:** runs the passes on the CPU using **every core**:
+  - It starts one `std::thread` per core.
+  - Thread `t` does rows `t`, `t + cores`, `t + 2·cores`, …
+  - Every thread writes only its own rows, so threads never fight over the same pixel.
+  - On a 12-core machine this is about 3.5–5.5× faster than one core. Memory speed, not core count, becomes the limit.
+- **`equalize` and `dither`:** the two whole-image operations.
+- **`pf_run(src, width, height, dst, ops, n_ops, use_gpu)`:** the function Python calls.
+  1. Precomputes `cos` and `sin` for `hue_shift` once, so the GPU doesn't redo them for every pixel.
+  2. Plans the passes.
+  3. Runs them, sending each run of normal passes to the CPU or the GPU in one go, and each whole-image pass to the CPU.
+  4. Writes the final image into `dst`.
+- **`pf_plan(...)`:** the plan alone: how many passes and the output size, so Python can make the output array the right size.
+- **`pf_backend()`:** which GPU backend was built in: `"cuda"`, `"metal"` or `"none"`.
 - **`extern "C"`:** keeps these function names plain, so Python's `ctypes` can find them.
 - **`#ifdef PF_CUDA` / `#ifdef PF_METAL`:** only the backend for your machine is compiled in. The Makefile sets these flags.
 
 ## 7. `cuda_backend.cu`: NVIDIA GPUs
 
-A GPU runs thousands of small **threads** at the same time. Here, **one thread handles one pixel**.
+A GPU runs thousands of small **threads** at once. Here, **one thread makes one output pixel**.
 
-**The kernel `pipeline_kernel`:**
-- `i = blockIdx.x * blockDim.x + threadIdx.x` is this thread's number, which is also its pixel's index.
-- Threads come in **blocks** of 256. The launch creates enough blocks to cover every pixel.
-- `if (i >= count) return;` makes the spare threads in the last block do nothing.
-- Each thread runs the fused loop for its one pixel.
+**The kernel `stage_kernel`:**
+- Threads are launched in 16×16 **blocks**, so each thread gets an (x, y): `x = blockIdx.x * 16 + threadIdx.x`, and the same for y.
+- `if (x >= s.out_w || y >= s.out_h) return;` makes the spare threads at the edges do nothing.
+- Each thread calls `stage_pixel` and writes its one pixel.
 
 **`run_cuda`, step by step:**
-1. `cudaMalloc`: reserve memory on the GPU, for the pixels and for the op list.
-2. `cudaMemcpy` (host → device): copy them from computer memory to GPU memory.
-3. `pipeline_kernel<<<blocks, threads>>>`: launch the kernel.
-4. `cudaMemcpy` (device → host): copy the results back. This also waits for the GPU to finish.
-5. `cudaFree`: release the GPU memory.
+1. **Memory pool:** GPU memory is reserved (`cudaMalloc`) the first time and **kept** for later calls. It only grows if a bigger image comes along. Reserving GPU memory is slow, so this matters for small images.
+2. Copy the image and the Op list to the GPU (`cudaMemcpy`, host → device).
+3. Launch one kernel per pass. Two buffers take turns ("ping-pong"): pass 1 reads A and writes B, pass 2 reads B and writes A, and so on. **The image stays on the GPU between passes.**
+4. Copy the final image back (device → host). This also waits for the GPU to finish.
 
 **Build flags:**
-- `-arch=native` compiles the kernel for whatever NVIDIA GPU is in the machine doing the build.
+- `-arch=native` compiles for whatever NVIDIA GPU is in the machine doing the build.
 - `--fmad=false` stops the GPU from merging a multiply and an add into one less-rounded step. That keeps GPU pixels **exactly** equal to CPU pixels.
 
 ## 8. `metal_backend.mm`: Apple GPUs
 
-The file is Objective-C++ (`.mm`), the language Apple's Metal API is written for. The idea is the same as CUDA:
+The file is Objective-C++ (`.mm`), the language Apple's Metal API is written for. The idea is the same as CUDA.
 
-**The first call sets everything up, and the result is kept for later calls:**
+**The first call sets everything up, and keeps it:**
 1. `MTLCreateSystemDefaultDevice`: find the Mac's GPU.
-2. Read `ops.h` as text, and glue it to the kernel text (`kernel_source`).
-3. `newLibraryWithSource`: compile the whole thing at runtime into Metal Shading Language for this GPU.
-4. Create a **pipeline**, the compiled kernel ready to run, and a **command queue**, the line where GPU work waits.
+2. Read `ops.h` as text and glue it to the kernel text (`kernel_source`).
+3. `newLibraryWithSource`: compile it at runtime into Metal Shading Language for this GPU.
+4. Create a **pipeline** (the compiled kernel, ready to run) and a **command queue** (the line where GPU work waits).
 
 **Every call:**
-1. Put the pixels in a Metal buffer. On Apple chips, the CPU and GPU share the same memory, so this is a quick copy within RAM.
-2. Encode the commands: which kernel, which buffers, and the number of threads (one per pixel).
-3. `commit` sends the work to the GPU, and `waitUntilCompleted` waits for it to finish.
-4. Copy the results back into the NumPy array.
+1. Reuse two buffers (the memory pool), growing them if needed. On Apple chips the CPU and GPU share the same memory, so filling a buffer is a quick copy within RAM.
+2. For each pass, encode: which kernel, which buffers, and a 2D grid of threads (one per output pixel). The buffers ping-pong like in CUDA.
+3. `commit` sends all passes to the GPU at once, and `waitUntilCompleted` waits for them.
+4. Copy the result out.
 
-In the kernel:
-- `uint i [[thread_position_in_grid]]` is Metal's version of CUDA's thread number.
-- `device` marks GPU memory the kernel can write to, and `constant` marks small read-only data, here the op list.
+**Why `ops.h` compiles as Metal too:**
+- Metal needs to know which memory a pointer points into. `PF_MEM` becomes `device` (GPU memory) under Metal, and nothing elsewhere.
+- `PF_FN` becomes `__host__ __device__ inline` under CUDA (the function may run on CPU and GPU), and `inline` elsewhere.
+- `#ifndef __METAL_VERSION__` skips `<cstdint>`, because Metal already knows `uint8_t`.
+- `ops.h` uses no `std::` functions, no `long`, and no recursion, so it stays valid in all three languages.
 
 ## 9. `pixelforge.py`: the Python API
 
-- **`Op`:** a `ctypes.Structure` with the same layout as the C++ `Op` (an `int` followed by a `float`).
-- **Loading the library:** it loads `libpixelforge.so` (Linux) or `libpixelforge.dylib` (Mac) from the same folder as `pixelforge.py`.
-- **`argtypes`:** tells Python the C function's argument types, so a value like `1.3` is passed as a real `float`.
-- **`Pipeline`:** each method (`brighten`, `contrast`, …) adds one `Op` to a list and returns `self`, so calls can be chained.
-- **`run(image, device)`:**
-  - Checks the image is a `height × width × 3` array of `uint8`.
-  - Copies it, so your original image isn't changed.
-  - Calls `pf_run` and returns the new image.
+- **`Op`:** a `ctypes.Structure` with the same layout as the C++ `Op` (an `int` and 4 `float`s).
+- **`OPERATIONS`:** every operation's name, family and default settings. The CLI and the browser app both build their menus from it.
+- **Loading the library:** `libpixelforge.so` (Linux) or `libpixelforge.dylib` (Mac), from the same folder as `pixelforge.py`.
+- **`Pipeline`:**
+  - one method per operation (`brighten`, `gaussian_blur`, `crop`, …), each adding an `Op` and returning `self`, so calls chain
+  - `then(name, *values)` adds an operation by its name, which the CLI and app use
+  - `plan(width, height)` returns `(passes, out_width, out_height)`
+  - `run(image, device="gpu")` checks the image is `height × width × 3` `uint8`, makes an output array of the planned size, and calls `pf_run`. Your original image isn't changed.
+- Settings that would break the maths are limited: blur radius 1–8, median radius 1–3, posterize and dither levels 2–256.
 
-## 10. `demo.py`: what it shows
+## 10. `cli.py`: the command-line tool
 
-1. It loads a photo with Pillow and turns it into a NumPy array.
-2. It runs `brighten(20) → contrast(1.3) → grayscale` on the **CPU**, times it and saves `out_cpu.png`.
-3. It runs the same pipeline on the **GPU** once to warm up, because the first run sets up the GPU. Then it runs it again and times that run.
-4. It runs the 3 operations **one at a time** on the GPU, to compare against fusion.
-5. It checks the biggest difference between CPU and GPU pixels, which should be **0**. Then it saves `out_gpu.png`.
-
-An example run on a 1920×1080 photo with an NVIDIA GPU:
+```bash
+python3 cli.py photo.jpg out.png grayscale gaussian_blur:2 edges threshold:60
+python3 cli.py photo.jpg small.png resize:640,640 contrast:1.2
+python3 cli.py                      # lists every operation and its settings
 ```
-CPU, fused:            ~20–35 ms
-GPU, fused (1 trip):   ~3 ms
-GPU, one op at a time: ~14 ms
+Write each operation as `name` or `name:value,value`. The tool prints the plan, times the CPU, the GPU fused and the GPU one op at a time, checks that CPU and GPU pixels match, and saves the result.
+
+Example on a 1920×1080 photo (12-core CPU, NVIDIA GPU; GPU times include copying the image to the GPU and back):
+```
+4 operations  ->  3 passes over the image
+CPU (all cores):              ~80–140 ms
+GPU, fused:                   ~3–7 ms
+GPU, one op at a time:        ~10–26 ms
 biggest CPU vs GPU pixel difference: 0
 ```
-GPU times include copying the image to the GPU and back.
 
-## 11. Build and run
+## 11. The browser app (`app.py` + `app.html`)
+
+```bash
+python3 app.py          # then open http://localhost:8000
+```
+
+- **Left:** every operation, grouped by family, with a one-line note on how it fuses.
+- **Middle:** your pipeline, drawn as **passes**, so you can see which operations were fused together. Change a setting or remove a step and it reruns by itself. The presets are *Wafer defects*, *AI preprocessing*, *Factory camera* and *Vintage photo*.
+- **Right:** the image before and after (with a download link), plus bars for CPU, GPU one op at a time, and GPU fused, and whether the CPU and GPU pixels matched.
+- **Sample wafer:** a made-up silicon wafer with a scratch and 3 particles, so the defect pipeline has something to find without any files.
+
+How it works:
+- `app.py` uses only Python's built-in `http.server`.
+- Its routes:
+  - `GET /`: the page
+  - `GET /ops`: the operation list
+  - `GET /sample`: the sample wafer
+  - `POST /upload`: your photo
+  - `POST /run`: run the pipeline
+- The uploaded image stays in memory on the server, so each run only sends the short list of operations.
+
+## 12. Build and run
 
 ### Windows PC with NVIDIA (inside WSL2 Ubuntu)
 You need the CUDA toolkit (`nvcc`), `make`, and the Python packages:
@@ -206,39 +298,47 @@ You need the CUDA toolkit (`nvcc`), `make`, and the Python packages:
 sudo apt install build-essential python3-numpy python3-pil
 cd "/mnt/c/Users/aryan/Desktop/Accelerated Image Processing Library"
 make
-python3 demo.py photo.jpg
+python3 app.py
 ```
+Then open http://localhost:8000 in your Windows browser.
 
 ### Mac (Apple Silicon)
 You need the Xcode command line tools (`xcode-select --install`) and the Python packages (`pip3 install numpy pillow`):
 ```bash
 make
-python3 demo.py photo.jpg
+python3 app.py
 ```
 
 ### Any machine, CPU only
 ```bash
 make cpu
-python3 demo.py photo.jpg
+python3 app.py
 ```
 
 `make clean` deletes the built library and the output images.
 
-## 12. Words you'll see
+## 13. Words you'll see
 
 | Word | Meaning |
 |---|---|
 | kernel | a function that runs on the GPU, once per thread |
 | thread / block | one GPU worker; threads are launched in groups called blocks (CUDA) or threadgroups (Metal) |
 | host / device | the CPU and its memory / the GPU and its memory |
-| fusion | doing several operations in one pass over the image |
+| pass / stage | one trip over the image: read every pixel it needs, write every output pixel once |
+| fusion | doing several operations in one pass |
+| gather | an output pixel reading from other input positions (neighbours, or a moved spot) |
+| ping-pong buffers | two buffers that take turns being input and output between passes |
+| memory pool | reserving memory once and reusing it, instead of asking for new memory every call |
 | clamp | forcing a value back into the allowed range (0–255) |
+| histogram | a count of how many pixels have each value |
+| bilinear | blending the 4 nearest pixels by distance when resizing |
 | shared library | compiled code other programs load at runtime (`.so` on Linux, `.dylib` on Mac) |
 | ctypes | Python's built-in way to call C functions in a shared library |
 
-## 13. What's next
+## 14. What's next
 - Test the Metal backend on a Mac.
-- Neighbourhood operations (blur, edge detection), where each pixel needs its neighbours.
-- Keep images on the GPU between calls, so they don't need to be copied every time.
+- Fuse colour ops that come **before** a blur into the blur's pass too, using shared-memory tiles.
+- Run equalize's histogram on the GPU with atomic counters.
+- Keep images on the GPU between `run` calls, for video.
 - Generate one specialised kernel per pipeline at runtime, instead of looping over an op list.
 - Port the host side to Rust and package it for `pip install`.
