@@ -1,6 +1,4 @@
 .claude/
-.github/modernize/
 __pycache__/
 *.so
 *.dylib
-out_*.png

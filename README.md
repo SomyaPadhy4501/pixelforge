@@ -25,10 +25,10 @@ pixelforge.cpp    the C++ library: plans the passes, runs them on CPU threads or
 cuda_backend.cu   runs the passes on an NVIDIA GPU
 metal_backend.mm  runs the passes on an Apple GPU
 pixelforge.py     the Python API (Pipeline) and the list of operations
-cli.py            command-line tool: photo in, photo out, with CPU vs GPU timings
+cli.py            command-line tool: photo in, photo out
 app.py            the browser app's small web server
 app.html          the browser app's page
-Makefile          one command to build the library
+Makefile          one command to build the library; picks Metal, CUDA or CPU for this machine
 ```
 
 All the image maths is our own C++ code. The only outside packages are **Pillow** (to read and write image files) and **NumPy** (to hold the pixels in Python), which Python users already have.
@@ -194,7 +194,7 @@ Image operations do very little maths per pixel, so the slow part is **moving th
   3. Runs them, sending each run of normal passes to the CPU or the GPU in one go, and each whole-image pass to the CPU.
   4. Writes the final image into `dst`.
 - **`pf_plan(...)`:** the plan alone: how many passes and the output size, so Python can make the output array the right size.
-- **`pf_backend()`:** which GPU backend was built in: `"cuda"`, `"metal"` or `"none"`.
+- **`pf_backend()`:** `"cuda"` or `"metal"` only if that backend was built in **and** a GPU is really there (`cuda_ready` asks CUDA how many GPUs it sees; `metal_ready` asks for the Mac's GPU). Otherwise `"none"`.
 - **`extern "C"`:** keeps these function names plain, so Python's `ctypes` can find them.
 - **`#ifdef PF_CUDA` / `#ifdef PF_METAL`:** only the backend for your machine is compiled in. The Makefile sets these flags.
 
@@ -248,7 +248,8 @@ The file is Objective-C++ (`.mm`), the language Apple's Metal API is written for
   - one method per operation (`brighten`, `gaussian_blur`, `crop`, …), each adding an `Op` and returning `self`, so calls chain
   - `then(name, *values)` adds an operation by its name, which the CLI and app use
   - `plan(width, height)` returns `(passes, out_width, out_height)`
-  - `run(image, device="gpu")` checks the image is `height × width × 3` `uint8`, makes an output array of the planned size, and calls `pf_run`. Your original image isn't changed.
+  - `run(image, device="auto")` checks the image is `height × width × 3` `uint8`, makes an output array of the planned size, and calls `pf_run`. Your original image isn't changed. `"auto"` means the GPU if there is one, else the CPU; `"cpu"` and `"gpu"` force one.
+- **`backend`:** `"cuda"`, `"metal"` or `"none"`, read once when the module loads.
 - Settings that would break the maths are limited: blur radius 1–8, median radius 1–3, posterize and dither levels 2–256.
 
 ## 10. `cli.py`: the command-line tool
@@ -258,16 +259,11 @@ python3 cli.py photo.jpg out.png grayscale gaussian_blur:2 edges threshold:60
 python3 cli.py photo.jpg small.png resize:640,640 contrast:1.2
 python3 cli.py                      # lists every operation and its settings
 ```
-Write each operation as `name` or `name:value,value`. The tool prints the plan, times the CPU, the GPU fused and the GPU one op at a time, checks that CPU and GPU pixels match, and saves the result.
-
-Example on a 1920×1080 photo (12-core CPU, NVIDIA GPU; GPU times include copying the image to the GPU and back):
+Write each operation as `name` or `name:value,value`. The tool runs the pipeline on this machine's backend and saves the result:
 ```
-4 operations  ->  3 passes over the image
-CPU (all cores):              ~80–140 ms
-GPU, fused:                   ~3–7 ms
-GPU, one op at a time:        ~10–26 ms
-biggest CPU vs GPU pixel difference: 0
+4 ops -> 3 passes on cuda in 128.9 ms, saved 1920 x 1080 image to out.png
 ```
+That time includes starting the GPU, which happens once per program. A program that keeps running, like the browser app, pays it only once.
 
 ## 11. The browser app (`app.py` + `app.html`)
 
@@ -292,30 +288,29 @@ How it works:
 
 ## 12. Build and run
 
-### Windows PC with NVIDIA (inside WSL2 Ubuntu)
-You need the CUDA toolkit (`nvcc`), `make`, and the Python packages:
-```bash
-sudo apt install build-essential python3-numpy python3-pil
-cd "/mnt/c/Users/aryan/Desktop/Accelerated Image Processing Library"
-make
-python3 app.py
-```
-Then open http://localhost:8000 in your Windows browser.
-
-### Mac (Apple Silicon)
-You need the Xcode command line tools (`xcode-select --install`) and the Python packages (`pip3 install numpy pillow`):
+The same two commands work on every machine:
 ```bash
 make
-python3 app.py
+python3 app.py          # then open http://localhost:8000
 ```
 
-### Any machine, CPU only
-```bash
-make cpu
-python3 app.py
-```
+PixelForge picks the backend from **your** setup, in two steps:
 
-`make clean` deletes the built library and the output images.
+| When | What is checked | Result |
+|---|---|---|
+| `make` (build time) | Is this a Mac? | builds the **Metal** version |
+| | Else, is `nvcc` (the CUDA compiler) installed? | builds the **CUDA** version |
+| | Else | builds the **CPU-only** version |
+| `import pixelforge` (run time) | Does this machine actually have a usable GPU? | `pf.backend` is `"cuda"`, `"metal"` or `"none"` |
+
+`run()` then uses the GPU when `pf.backend` isn't `"none"`, and every CPU core otherwise. So a CUDA build copied to a laptop with no NVIDIA GPU still works: it just runs on the CPU.
+
+What each machine needs first:
+- **Windows PC with NVIDIA:** work inside WSL2 Ubuntu with the CUDA toolkit installed, plus `sudo apt install build-essential python3-numpy python3-pil`. Open the app in your Windows browser.
+- **Mac (Apple Silicon):** `xcode-select --install` and `pip3 install numpy pillow`.
+- **Anything else:** a C++ compiler, `make`, NumPy and Pillow.
+
+`make clean` deletes the built library.
 
 ## 13. Words you'll see
 

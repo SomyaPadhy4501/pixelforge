@@ -6,6 +6,11 @@ static long buffer_pixels = 0;
 static Op* gpu_ops = nullptr;
 static int gpu_op_count = 0;
 
+bool cuda_ready() {
+    int count = 0;
+    return cudaGetDeviceCount(&count) == cudaSuccess && count > 0;
+}
+
 __global__ void stage_kernel(const Pixel* src, Pixel* dst, Stage s, const Op* ops) {
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y;

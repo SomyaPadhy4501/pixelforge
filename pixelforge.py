@@ -71,9 +71,7 @@ lib.pf_run.argtypes = [bytes_pointer, ctypes.c_int, ctypes.c_int, bytes_pointer,
 lib.pf_run.restype = ctypes.c_int
 lib.pf_backend.restype = ctypes.c_char_p
 
-
-def gpu_backend():
-    return lib.pf_backend().decode()
+backend = lib.pf_backend().decode()
 
 
 def limit(value, low, high):
@@ -130,11 +128,15 @@ class Pipeline:
         passes = lib.pf_plan(width, height, ops, len(self.ops), ctypes.byref(out_w), ctypes.byref(out_h))
         return passes, out_w.value, out_h.value
 
-    def run(self, image, device="gpu"):
+    def run(self, image, device="auto"):
         if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3:
             raise ValueError("image must be a height x width x 3 array of uint8")
+        if device == "auto":
+            device = "cpu" if backend == "none" else "gpu"
         if device not in ("cpu", "gpu"):
-            raise ValueError("device must be 'cpu' or 'gpu'")
+            raise ValueError("device must be 'auto', 'cpu' or 'gpu'")
+        if device == "gpu" and backend == "none":
+            raise RuntimeError("no GPU backend on this machine; use device='cpu' or 'auto'")
 
         src = np.ascontiguousarray(image)
         height, width, _ = src.shape
@@ -152,5 +154,5 @@ class Pipeline:
             1 if device == "gpu" else 0,
         )
         if status != 0:
-            raise RuntimeError(f"PixelForge failed on {device} (GPU backend: {gpu_backend()})")
+            raise RuntimeError(f"PixelForge failed on {device} (backend: {backend})")
         return out

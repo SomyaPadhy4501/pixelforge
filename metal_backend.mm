@@ -28,14 +28,15 @@ static id<MTLComputePipelineState> pipeline = nil;
 static id<MTLBuffer> buffer_a = nil;
 static id<MTLBuffer> buffer_b = nil;
 
+bool metal_ready() {
+    if (device == nil) device = MTLCreateSystemDefaultDevice();
+    return device != nil;
+}
+
 bool run_metal(const Pixel* src, Pixel* dst, const Stage* stages, int n_stages, const Op* ops, int n_ops) {
     @autoreleasepool {
         if (pipeline == nil) {
-            device = MTLCreateSystemDefaultDevice();
-            if (device == nil) {
-                printf("no Metal GPU found\n");
-                return false;
-            }
+            if (!metal_ready()) return false;
 
             NSError* error = nil;
             NSString* ops_path = [NSString stringWithUTF8String:PF_SRC_DIR "/ops.h"];

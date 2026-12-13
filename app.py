@@ -53,7 +53,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(HERE, "app.html"), "rb") as f:
                 self.send(200, f.read(), "text/html; charset=utf-8")
         elif self.path == "/ops":
-            self.send_json(200, {"groups": pf.OPERATIONS, "backend": pf.gpu_backend()})
+            self.send_json(200, {"groups": pf.OPERATIONS, "backend": pf.backend})
         elif self.path == "/sample":
             image = make_sample_wafer()
             self.send_json(200, {"image": to_png_text(image)})
@@ -101,7 +101,7 @@ def run_pipeline(steps):
     result, cpu_ms = timed(lambda: pipeline.run(image, "cpu"))
     reply = {"ops": len(steps), "passes": passes, "width": out_w, "height": out_h, "cpu_ms": cpu_ms}
 
-    if pf.gpu_backend() != "none":
+    if pf.backend != "none":
         gpu_result, reply["gpu_ms"] = timed(lambda: pipeline.run(image, "gpu"))
 
         def one_at_a_time():
@@ -118,8 +118,8 @@ def run_pipeline(steps):
     return reply
 
 
-if pf.gpu_backend() != "none":
+if pf.backend != "none":
     pf.Pipeline().brighten(1).run(np.zeros((8, 8, 3), np.uint8), "gpu")
 
-print(f"PixelForge app running: open http://localhost:{PORT}  (GPU backend: {pf.gpu_backend()})")
+print(f"PixelForge app running: open http://localhost:{PORT}  (backend: {pf.backend})")
 HTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

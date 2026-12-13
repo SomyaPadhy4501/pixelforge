@@ -7,10 +7,12 @@
 #include "ops.h"
 
 #ifdef PF_CUDA
+bool cuda_ready();
 bool run_cuda(const Pixel* src, Pixel* dst, const Stage* stages, int n_stages, const Op* ops, int n_ops);
 #endif
 
 #ifdef PF_METAL
+bool metal_ready();
 bool run_metal(const Pixel* src, Pixel* dst, const Stage* stages, int n_stages, const Op* ops, int n_ops);
 #endif
 
@@ -154,12 +156,11 @@ void dither(const Pixel* in, Pixel* out, int w, int h, int levels) {
 
 extern "C" const char* pf_backend() {
 #if defined(PF_CUDA)
-    return "cuda";
+    if (cuda_ready()) return "cuda";
 #elif defined(PF_METAL)
-    return "metal";
-#else
-    return "none";
+    if (metal_ready()) return "metal";
 #endif
+    return "none";
 }
 
 extern "C" int pf_plan(int width, int height, const Op* ops, int n_ops, int* out_w, int* out_h) {

@@ -5,16 +5,18 @@ libpixelforge.dylib: ops.h pixelforge.cpp metal_backend.mm
 		pixelforge.cpp metal_backend.mm -framework Metal -framework Foundation \
 		-o libpixelforge.dylib
 
-else
+else ifneq ($(shell command -v nvcc),)
 
 libpixelforge.so: ops.h pixelforge.cpp cuda_backend.cu
 	nvcc -O2 -std=c++17 -shared -Xcompiler -fPIC -arch=native --fmad=false -DPF_CUDA \
 		pixelforge.cpp cuda_backend.cu -o libpixelforge.so
 
-cpu:
+else
+
+libpixelforge.so: ops.h pixelforge.cpp
 	g++ -O2 -std=c++17 -shared -fPIC pixelforge.cpp -o libpixelforge.so
 
 endif
 
 clean:
-	rm -f libpixelforge.so libpixelforge.dylib out_*.png
+	rm -f libpixelforge.so libpixelforge.dylib
