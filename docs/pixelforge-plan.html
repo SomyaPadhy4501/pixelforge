@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PixelForge plan</title>
-<meta name="claude:search" content="A visual project plan for PixelForge, an open-source GPU image processing library that fuses chains of image operations into fewer CUDA kernels, with a Rust host core and CUDA C++ kernels compiled at runtime for whatever GPU the user has. It has an interactive fused-versus-unfused memory traffic demo, an architecture diagram, a runtime flowchart, a fusion rules matrix, use-case pipelines, a 12-week roadmap and a study checklist. Steel grey and black engineering style with a red accent.">
+<meta name="claude:search" content="A visual project plan for PixelForge, an open-source GPU image processing library that fuses chains of image operations into fewer CUDA kernels, with a Rust host core and kernels compiled at runtime for NVIDIA (CUDA) or Apple (Metal) GPUs. It has an interactive fused-versus-unfused memory traffic demo, an architecture diagram, a runtime flowchart, a fusion rules matrix, use-case pipelines, a 12-week roadmap and a study checklist. Steel grey and black engineering style with a red accent.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -146,7 +146,7 @@ footer{font-size:13px;color:var(--mute)}
 <body>
 
 <nav aria-label="Sections"><div class="scroll">
-<a href="#why">Why fusion</a><a href="#hld">Architecture</a><a href="#flow">Workflow</a><a href="#lang">Rust + CUDA</a><a href="#rules">Fusion rules</a><a href="#cases">Use cases</a><a href="#fit">Where it fits</a><a href="#road">Roadmap</a><a href="#kpi">KPIs</a><a href="#study">Study path</a><a href="#setup">Setup</a>
+<a href="#why">Why fusion</a><a href="#hld">Architecture</a><a href="#flow">Workflow</a><a href="#lang">Rust + backends</a><a href="#rules">Fusion rules</a><a href="#cases">Use cases</a><a href="#fit">Where it fits</a><a href="#road">Roadmap</a><a href="#kpi">KPIs</a><a href="#study">Study path</a><a href="#setup">Setup</a>
 </div></nav>
 
 <!-- HERO -->
@@ -175,6 +175,7 @@ footer{font-size:13px;color:var(--mute)}
    <div class="ctl" style="margin-top:8px;align-items:center">
     <span class="note">User's GPU</span>
     <button id="g-lap" aria-pressed="false">Laptop</button>
+    <button id="g-mac" aria-pressed="false">Mac (M-series)</button>
     <button id="g-desk" aria-pressed="true">Desktop</button>
     <button id="g-dc" aria-pressed="false">Data center</button>
    </div>
@@ -187,7 +188,7 @@ footer{font-size:13px;color:var(--mute)}
 <!-- HLD -->
 <section class="band" id="hld"><div class="in">
  <h2>Architecture</h2>
- <p class="lead">Rust runs everything on the CPU. CUDA C++ runs on the GPU, compiled for whichever GPU the user has.</p>
+ <p class="lead">Rust runs everything on the CPU. Kernels are compiled at runtime as CUDA (NVIDIA) or Metal (Apple), for whichever GPU the user has.</p>
  <figure>
  <div class="fig">
  <svg viewBox="0 0 960 640" role="img" aria-label="Layered architecture: apps call the Python or C++ API, which records a lazy graph; the optimizer forms fusion groups; codegen and NVRTC build kernels cached in memory and on disk; the runtime launches them on the GPU.">
@@ -202,7 +203,7 @@ footer{font-size:13px;color:var(--mute)}
    <rect x="200" y="98" width="270" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
    <text x="335" y="120" font-weight="600">Python API</text><text x="335" y="138" font-size="12">PyO3 + maturin</text>
    <rect x="490" y="98" width="270" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-   <text x="625" y="120" font-weight="600">Rust · C · C++ API</text><text x="625" y="138" font-size="12">crate + C ABI header (cbindgen)</text>
+   <text x="625" y="120" font-weight="600">Rust API</text><text x="625" y="138" font-size="12">crate (C/C++ API later)</text>
    <!-- interop -->
    <rect x="14" y="98" width="150" height="50" rx="8" fill="var(--panel)"/>
    <text x="89" y="120" font-weight="600">PyTorch · CuPy</text><text x="89" y="138" font-size="12">NumPy · TensorRT</text>
@@ -234,11 +235,11 @@ footer{font-size:13px;color:var(--mute)}
    <text x="345" y="384" text-anchor="start" font-size="12">fusion groups (one group = one kernel)</text>
    <!-- codegen + nvrtc -->
    <rect x="200" y="398" width="260" height="56" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-   <text x="330" y="422" font-weight="600">Codegen</text><text x="330" y="440" font-size="12">CUDA C++ op templates (.cuh)</text>
+   <text x="330" y="422" font-weight="600">Codegen</text><text x="330" y="440" font-size="12">writes CUDA C++ or Metal (MSL)</text>
    <line x1="460" y1="426" x2="498" y2="426" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
    <text x="479" y="418" font-size="11">source</text>
    <rect x="500" y="398" width="260" height="56" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-   <text x="630" y="422" font-weight="600">NVRTC JIT (cudarc)</text><text x="630" y="440" font-size="12">compile for the detected GPU</text>
+   <text x="630" y="422" font-weight="600">GPU compiler</text><text x="630" y="440" font-size="12">NVRTC (CUDA) · Metal compiler</text>
    <!-- cache -->
    <rect x="796" y="398" width="150" height="56" rx="8" fill="var(--panel)"/>
    <text x="871" y="422" font-weight="600">Kernel cache</text><text x="871" y="440" font-size="12">RAM + disk, by hash</text>
@@ -248,7 +249,7 @@ footer{font-size:13px;color:var(--mute)}
    <text x="615" y="476" text-anchor="end" font-size="12">launch fused kernels</text>
    <!-- runtime -->
    <rect x="200" y="490" width="560" height="56" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>
-   <text x="480" y="513" font-weight="600">Runtime</text><text x="480" y="532" font-size="12">detect GPU · autotune · streams · memory pool · CUDA Graphs · batching</text>
+   <text x="480" y="513" font-weight="600">Runtime</text><text x="480" y="532" font-size="12">pick backend · detect GPU · streams/queues · memory pool · batching</text>
    <!-- inputs -->
    <rect x="14" y="490" width="150" height="56" rx="8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4"/>
    <text x="89" y="513" font-weight="600">Camera / files</text><text x="89" y="532" font-size="12">nvJPEG · NVDEC (later)</text>
@@ -260,7 +261,7 @@ footer{font-size:13px;color:var(--mute)}
    <line x1="480" y1="546" x2="480" y2="580" stroke="currentColor" stroke-width="1.5" marker-end="url(#ar)"/>
    <!-- gpu -->
    <rect x="200" y="582" width="560" height="46" rx="8" fill="#0b0c0d"/>
-   <text x="480" y="610" fill="#eef1f3" font-weight="600">Any NVIDIA GPU, detected at runtime (laptop → data center)</text>
+   <text x="480" y="610" fill="#eef1f3" font-weight="600">NVIDIA (CUDA) or Apple (Metal), detected at runtime</text>
   </g>
  </svg>
  </div>
@@ -275,12 +276,12 @@ footer{font-size:13px;color:var(--mute)}
  <div style="display:grid;gap:24px">
  <figure>
  <div class="fig">
- <svg viewBox="0 0 940 260" role="img" aria-label="Runtime flow: pipe(img) builds a graph and hashes it. On a cache hit the fused kernel launches. On a miss it fuses, generates CUDA and compiles with NVRTC first, then caches and launches.">
+ <svg viewBox="0 0 940 260" role="img" aria-label="Runtime flow: pipe(img) builds a graph and hashes it. On a cache hit the fused kernel launches. On a miss it fuses, generates kernel source and compiles it for this GPU (CUDA or Metal) first, then caches and launches.">
   <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>
   <g font-family="Inter,system-ui,sans-serif" font-size="13" fill="currentColor" text-anchor="middle">
    <rect x="10" y="45" width="110" height="50" rx="8" fill="#0b0c0d"/><text x="65" y="75" fill="#eef1f3" font-family="ui-monospace,Consolas,monospace">pipe(img)</text>
    <rect x="145" y="45" width="120" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="205" y="75">Build graph</text>
-   <rect x="290" y="45" width="120" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="350" y="67">Hash</text><text x="350" y="84" font-size="11">ops + dtypes + GPU</text>
+   <rect x="290" y="45" width="120" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="350" y="67">Hash</text><text x="350" y="84" font-size="11">ops + backend + GPU</text>
    <text x="350" y="16" font-size="12" font-weight="600">User's GPU, detected once</text>
    <text x="350" y="31" font-size="11" fill="var(--mute)">arch · SMs · shared mem · bandwidth</text>
    <line x1="350" y1="34" x2="350" y2="43" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#ar2)"/>
@@ -302,16 +303,16 @@ footer{font-size:13px;color:var(--mute)}
    <text x="594" y="62" font-size="12" font-weight="600">hit</text>
    <text x="506" y="145" font-size="12" font-weight="600" text-anchor="start">miss</text>
    <rect x="435" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="490" y="192">Fuse +</text><text x="490" y="209">plan memory</text>
-   <rect x="565" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="620" y="192">Generate</text><text x="620" y="209">CUDA source</text>
-   <rect x="695" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="750" y="192">NVRTC for</text><text x="750" y="209">this GPU</text>
-   <rect x="825" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="880" y="192">Autotune</text><text x="880" y="209">launch config</text>
-   <text x="795" y="133" font-size="12">save to cache</text>
+   <rect x="565" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="620" y="192">Generate</text><text x="620" y="209">kernel source</text>
+   <rect x="695" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="750" y="192">Compile</text><text x="750" y="209" font-size="11">NVRTC or Metal</text>
+   <rect x="825" y="170" width="110" height="50" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/><text x="880" y="192">Save kernel</text><text x="880" y="209">to cache</text>
+   <text x="795" y="133" font-size="12">then launch</text>
    <text x="685" y="246" font-size="12" fill="var(--mute)">first call on a new GPU or pipeline only (then cached on disk)</text>
    <text x="205" y="125" font-size="12" fill="var(--mute)">every call: µs of CPU work</text>
   </g>
  </svg>
  </div>
- <figcaption>Nothing is compiled ahead of time for one card. A new GPU gets kernels built and tuned for it on the first call. Sizes and mean/std are kernel arguments, so a new image size reuses the same kernel.</figcaption>
+ <figcaption>Nothing is compiled ahead of time for one card. On the first call, kernels are built for the GPU in this machine: CUDA on NVIDIA, Metal on Apple. Sizes and mean/std are kernel arguments, so a new image size reuses the same kernel.</figcaption>
  </figure>
  <div class="ops" style="margin-top:0">
  <div>
@@ -351,49 +352,61 @@ let out = pipe.run(&frames, &stream)?;</pre></div>
 
 <!-- RUST + CUDA -->
 <section class="band steel" id="lang"><div class="in">
- <h2>Rust + CUDA C++</h2>
- <p class="lead">Rust handles the CPU side with safe threads, cargo and easy Python wheels. CUDA C++ holds the kernels and is compiled at runtime for the user's GPU.</p>
+ <h2>Rust + CUDA + Metal</h2>
+ <p class="lead">Rust handles the CPU side. Each op's math is written once, then wrapped as a CUDA kernel for NVIDIA or a Metal kernel for Apple.</p>
  <figure>
  <div class="fig">
- <svg viewBox="0 0 940 300" role="img" aria-label="Split: the Rust host builds the graph, plans fusion and emits CUDA C++ source; NVRTC compiles it into a fused kernel that runs on the user's GPU.">
+ <svg viewBox="0 0 940 300" role="img" aria-label="Split: the Rust host builds the graph, plans fusion and writes kernel source; shared op math becomes a CUDA kernel for NVIDIA GPUs or a Metal kernel for Apple GPUs.">
   <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker><marker id="ar3r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#e8251a"/></marker></defs>
   <g font-family="Inter,system-ui,sans-serif" font-size="13" text-anchor="middle">
    <rect x="10" y="10" width="440" height="280" rx="12" fill="var(--panel)"/>
    <text x="230" y="36" font-weight="600" font-size="15" fill="currentColor">Rust · CPU (host)</text>
    <rect x="490" y="10" width="440" height="280" rx="12" fill="#0b0c0d"/>
-   <text x="710" y="36" font-weight="600" font-size="15" fill="#eef1f3">CUDA C++ · GPU (device)</text>
+   <text x="710" y="36" font-weight="600" font-size="15" fill="#eef1f3">GPU (device)</text>
    <g fill="var(--card)" stroke="currentColor" stroke-width="1.5">
     <rect x="40" y="50" width="380" height="44" rx="8"/><rect x="40" y="110" width="380" height="44" rx="8"/><rect x="40" y="170" width="380" height="44" rx="8"/><rect x="40" y="230" width="380" height="44" rx="8"/>
    </g>
    <g fill="currentColor">
-    <text x="230" y="77">PyO3 API · Rust crate · C ABI</text>
+    <text x="230" y="77">PyO3 API · Rust crate</text>
     <text x="230" y="137">Graph IR + fusion planner</text>
-    <text x="230" y="197">Codegen: writes CUDA C++ text</text>
-    <text x="230" y="257">cudarc: detect · streams · pool · CUDA Graphs</text>
+    <text x="230" y="197">Codegen: writes kernel source text</text>
+    <text x="230" y="257">Backend: pf-cuda (cudarc) · pf-metal (objc2)</text>
    </g>
    <g stroke="currentColor" stroke-width="1.5"><line x1="230" y1="94" x2="230" y2="108" marker-end="url(#ar3)"/><line x1="230" y1="154" x2="230" y2="168" marker-end="url(#ar3)"/><line x1="230" y1="214" x2="230" y2="228" marker-end="url(#ar3)"/></g>
-   <rect x="520" y="110" width="380" height="44" rx="8" fill="#23282d"/>
-   <text x="710" y="137" fill="#eef1f3">Op templates · kernels/*.cuh</text>
-   <rect x="520" y="170" width="380" height="44" rx="8" fill="#e8251a"/>
-   <text x="710" y="197" fill="#fff" font-weight="600">Fused kernel, one per group</text>
-   <rect x="520" y="230" width="380" height="44" rx="8" fill="#23282d"/>
-   <text x="710" y="257" fill="#eef1f3">User's GPU: shared-mem tiles · registers</text>
-   <g stroke="#eef1f3" stroke-width="1.5"><line x1="710" y1="154" x2="710" y2="168" marker-end="url(#ar3)"/><line x1="710" y1="214" x2="710" y2="228" marker-end="url(#ar3)"/></g>
+   <rect x="520" y="90" width="380" height="50" rx="8" fill="#23282d"/>
+   <text x="710" y="111" fill="#eef1f3" font-weight="600">Op math, written once</text>
+   <text x="710" y="128" fill="#a3adb5" font-size="11">kernels/ops.h · valid CUDA C++ and Metal MSL</text>
+   <rect x="520" y="166" width="180" height="50" rx="8" fill="#e8251a"/>
+   <text x="610" y="187" fill="#fff" font-weight="600">CUDA kernel</text>
+   <text x="610" y="204" fill="#fff" font-size="11">compiled by NVRTC</text>
+   <rect x="720" y="166" width="180" height="50" rx="8" fill="#e8251a"/>
+   <text x="810" y="187" fill="#fff" font-weight="600">Metal kernel</text>
+   <text x="810" y="204" fill="#fff" font-size="11">compiled by Metal</text>
+   <rect x="520" y="236" width="180" height="50" rx="8" fill="#23282d"/>
+   <text x="610" y="257" fill="#eef1f3" font-weight="600">NVIDIA GPU</text>
+   <text x="610" y="274" fill="#a3adb5" font-size="11">copies over PCIe</text>
+   <rect x="720" y="236" width="180" height="50" rx="8" fill="#23282d"/>
+   <text x="810" y="257" fill="#eef1f3" font-weight="600">Apple GPU</text>
+   <text x="810" y="274" fill="#a3adb5" font-size="11">unified memory, no copies</text>
+   <g stroke="#eef1f3" stroke-width="1.5">
+    <line x1="610" y1="140" x2="610" y2="164" marker-end="url(#ar3)"/><line x1="810" y1="140" x2="810" y2="164" marker-end="url(#ar3)"/>
+    <line x1="610" y1="216" x2="610" y2="234" marker-end="url(#ar3)"/><line x1="810" y1="216" x2="810" y2="234" marker-end="url(#ar3)"/>
+   </g>
    <g stroke="#e8251a" stroke-width="2"><line x1="420" y1="192" x2="518" y2="192" marker-end="url(#ar3r)"/><line x1="420" y1="252" x2="518" y2="252" marker-end="url(#ar3r)"/></g>
-   <text x="470" y="184" font-size="11" font-weight="600" fill="#e8251a">NVRTC</text>
+   <text x="470" y="184" font-size="11" font-weight="600" fill="#e8251a">compile</text>
    <text x="470" y="244" font-size="11" font-weight="600" fill="#e8251a">launch</text>
   </g>
  </svg>
  </div>
- <figcaption>Two red arrows cross the language boundary: the generated source goes to NVRTC, and the launch goes to the kernel. All unsafe Rust lives in the runtime crate.</figcaption>
+ <figcaption>Each op's math lives in one file. Codegen wraps it as a CUDA kernel or a Metal kernel, and Rust picks the backend that matches the GPU it finds. All unsafe Rust stays inside the two backend crates.</figcaption>
  </figure>
  <h3 style="margin-top:28px">What actually cuts CPU time</h3>
  <div class="risks">
   <div class="rk"><div>Python call per op</div><span>→</span><div>lazy graph, one call per pipeline</div></div>
   <div class="rk"><div>Compiling every run</div><span>→</span><div>cache keyed by GPU + pipeline hash</div></div>
-  <div class="rk"><div>One launch per op</div><span>→</span><div>fusion + CUDA Graphs</div></div>
-  <div class="rk"><div>cudaMalloc per call</div><span>→</span><div>stream-ordered memory pool</div></div>
-  <div class="rk"><div>Waiting on syncs</div><span>→</span><div>streams + async copies</div></div>
+  <div class="rk"><div>One launch per op</div><span>→</span><div>fusion (CUDA Graphs later)</div></div>
+  <div class="rk"><div>Allocating per call</div><span>→</span><div>memory pool</div></div>
+  <div class="rk"><div>Waiting on copies</div><span>→</span><div>async streams; Apple unified memory needs none</div></div>
  </div>
  <p class="note" style="margin-top:10px">Rust and good C++ run at the same speed. These five design choices are what cut CPU overhead. Rust adds safety and easier packaging.</p>
 </div></section>
@@ -435,7 +448,7 @@ let out = pipe.run(&frames, &stream)?;</pre></div>
   <div class="fit"><h3>Per-op libraries</h3><b>OpenCV CUDA · NPP · CV-CUDA</b><p>Fast single ops, but every op writes its result back to VRAM.</p></div>
   <div class="fit"><h3>Hand-fused ops</h3><b>DALI crop_mirror_normalize</b><p>Fused, but only for combinations someone wrote by hand.</p></div>
   <div class="fit"><h3>General compilers</h3><b>Halide · torch.compile</b><p>Powerful, but they need a DSL, a schedule or PyTorch.</p></div>
-  <div class="fit pf"><h3>PixelForge</h3><b>Automatic, image-aware fusion</b><p>A plain op API, a Rust core, Python and C/C++ APIs, and kernels tuned for any NVIDIA GPU.</p></div>
+  <div class="fit pf"><h3>PixelForge</h3><b>Automatic, image-aware fusion</b><p>A plain op API, a Rust core, a Python API, and kernels built at runtime for NVIDIA (CUDA) and Apple (Metal) GPUs.</p></div>
  </div>
 </div></section>
 
@@ -472,14 +485,14 @@ let out = pipe.run(&frames, &stream)?;</pre></div>
 <!-- SETUP -->
 <section class="band steel" id="setup"><div class="in">
  <h2>Setup, repo and risks</h2>
- <p class="lead">Develop on Linux in WSL2. No GPU is fixed at build time; kernels compile at runtime for whatever GPU the user has.</p>
+ <p class="lead">NVIDIA work happens in WSL2 on the PC, Metal work on the Mac, with the same Rust code on both. No GPU is fixed at build time.</p>
  <div class="chips" style="margin-bottom:20px">
   <span class="chip" style="background:var(--card)">WSL2 Ubuntu-24.04</span>
   <span class="chip" style="background:var(--card)">Rust stable (rustup)</span>
   <span class="chip" style="background:var(--card)">CUDA Toolkit for WSL (NVRTC, no Linux driver)</span>
-  <span class="chip" style="background:var(--card)">cudarc</span>
+  <span class="chip" style="background:var(--card)">Mac: Xcode Command Line Tools</span>
+  <span class="chip" style="background:var(--card)">cudarc · objc2-metal</span>
   <span class="chip" style="background:var(--card)">PyO3 + maturin</span>
-  <span class="chip" style="background:var(--card)">cbindgen</span>
   <span class="chip" style="background:var(--card)">Python 3.12 venv</span>
   <span class="chip" style="background:var(--card)">Apache-2.0</span>
  </div>
@@ -488,12 +501,15 @@ let out = pipe.run(&frames, &stream)?;</pre></div>
 <pre id="tree">pixelforge/
 ├─ crates/
 │  ├─ pf-core/        IR, passes, fusion planner, CPU ref
-│  ├─ pf-codegen/     templates → CUDA source
-│  ├─ pf-runtime/     cudarc: detect, NVRTC, cache,
-│  │                  streams, pool (all unsafe here)
-│  ├─ pf-py/          PyO3 module
-│  └─ pf-capi/        C ABI + generated header
-├─ kernels/           op templates (*.cuh, CUDA C++)
+│  ├─ pf-codegen/     ops.h + wrapper → kernel source
+│  ├─ pf-cuda/        cudarc: NVRTC, launch, pool
+│  ├─ pf-metal/       objc2-metal: compile, launch
+│  └─ pf-py/          PyO3 module
+├─ kernels/
+│  ├─ ops.h           op math, written once
+│  ├─ cuda/           CUDA wrappers (*.cuh)
+│  └─ metal/          Metal wrappers (*.metal)
+├─ learn/             step-by-step lessons
 ├─ python/pixelforge/ Python API
 ├─ tests/             cargo test + pytest golden
 ├─ bench/             criterion + baselines
@@ -508,8 +524,9 @@ let out = pipe.run(&frames, &stream)?;</pre></div>
     <div class="rk"><div>GPU newer than the toolkit</div><span>→</span><div>emit PTX, driver JIT compiles it</div></div>
     <div class="rk"><div>Pixels differ from OpenCV</div><span>→</span><div>golden tests, documented borders</div></div>
     <div class="rk"><div>Register spills in long fusions</div><span>→</span><div>cap group size per GPU limits</div></div>
-    <div class="rk"><div>Unsafe Rust ↔ CUDA boundary</div><span>→</span><div>only inside pf-runtime</div></div>
-    <div class="rk"><div>C++ customers</div><span>→</span><div>C ABI + header via cbindgen</div></div>
+    <div class="rk"><div>CUDA and Metal give different pixels</div><span>→</span><div>shared ops.h + same golden tests on both</div></div>
+    <div class="rk"><div>Metal runs only on a Mac</div><span>→</span><div>run Metal tests on the Mac before each merge</div></div>
+    <div class="rk"><div>Unsafe Rust ↔ GPU boundary</div><span>→</span><div>only inside pf-cuda and pf-metal</div></div>
    </div>
   </div>
  </div>
@@ -546,7 +563,7 @@ const P = {
   {n:'sharpen combine', r:12.44, w:6.22, g:2},
   {n:'FP16 + CHW', r:6.22, w:12.44, g:2}]}
 };
-const B = {lap:250, desk:900, dc:3000}; // GB/s, about
+const B = {lap:250, mac:550, desk:900, dc:3000}; // GB/s, about
 let cur = 'ai', fused = true, gpu = 'desk';
 const us = mb => mb / B[gpu] * 1e3;
 const fmt = v => v >= 100 ? Math.round(v) + '' : v.toFixed(1);
@@ -607,13 +624,13 @@ $('#caseList').innerHTML = C.map(c =>
 
 // Roadmap: s = start week (0-based), l = length in weeks
 const R = [
- {p:'P0 Setup', s:0, l:1, x:'WSL2, Rust workspace, CUDA toolkit, CI, CPU reference. Exit: an NVRTC kernel runs on the detected GPU through cudarc.'},
- {p:'P1 Core kernels', s:1, l:2, x:'About 12 ops as CUDA C++ templates, plus a tensor type. Exit: they match OpenCV; baseline numbers recorded.'},
- {p:'P2 Graph + Python', s:3, l:2, x:'Lazy Pipeline and IR in Rust, PyO3, DLPack. Exit: pipe(torch_tensor) works (unfused).'},
- {p:'P3 Fusion v1', s:5, l:2, k:1, x:'Pointwise and gather fusion, NVRTC for the detected arch, cache, explain(). Exit: preprocessing runs as 1 kernel.'},
- {p:'P4 Stencil + runtime', s:7, l:2, k:1, x:'Tile + halo, per-GPU autotune, streams, CUDA Graphs, batching. Exit: overlap visible in Nsight.'},
- {p:'P5 Benchmarks', s:9, l:1, x:'vs OpenCV CUDA, NPP, CV-CUDA, torchvision, torch.compile, on 2+ GPU classes. Exit: report with roofline.'},
- {p:'P6 Demos + v0.1', s:10, l:2, x:'YOLO preprocessing, MVTec AD demo, docs, maturin wheels, C header. Exit: pip install + README charts.'}
+ {p:'P0 Setup', s:0, l:1, x:'WSL2 + CUDA on the PC, Xcode tools on the Mac, Rust on both. Exit: a hello kernel runs on both GPUs.'},
+ {p:'P1 CPU ops', s:1, l:1, x:'Pixel/Image in C++, then brighten, grayscale, invert, contrast as plain loops. Exit: output images look right.'},
+ {p:'P2 GPU ops', s:2, l:2, x:'The same ops as CUDA and Metal kernels sharing one ops.h. Exit: both match the CPU pixel for pixel.'},
+ {p:'P3 Rust core', s:4, l:2, x:'Pipeline, graph IR, a Backend trait (cudarc, objc2-metal). Exit: the same pipeline runs on the PC and the Mac.'},
+ {p:'P4 Fusion v1', s:6, l:2, k:1, x:'Generate one kernel per fusion group for both backends, compile at runtime, cache. Exit: 6 ops become 1 kernel.'},
+ {p:'P5 Python + stencils', s:8, l:2, k:1, x:'PyO3 API; blur and Sobel with shared-memory tiles. Exit: pip install works on Linux and macOS.'},
+ {p:'P6 Bench + v0.1', s:10, l:2, x:'vs OpenCV and torchvision on NVIDIA and Mac; YOLO and MVTec AD demos; docs. Exit: README charts, v0.1 tag.'}
 ];
 $('#rm').innerHTML = '<div class="wk">' + Array.from({length:12}, (_,i) => '<span>w' + (i+1) + '</span>').join('') + '</div>' +
  R.map(r => '<div class="ph' + (r.k ? ' k' : '') + '"><b>' + esc(r.p) + '</b><div><div class="tr"><i style="left:' + (r.s/12*100) + '%;width:' + (r.l/12*100) + '%"></i></div><p>' + esc(r.x) + '</p></div></div>').join('');
@@ -625,7 +642,8 @@ const S = [
  {id:'img', t:'Image processing basics', g:'convolution, interpolation, color spaces, morphology, borders', r:'Szeliski, Computer Vision 2e', u:'https://szeliski.org/Book/', ph:'P1'},
  {id:'tile', t:'Shared-memory tiling', g:'halos, separable filters, bank conflicts', r:'PMPP convolution + stencil chapters', u:'', ph:'P4'},
  {id:'ir', t:'Fusion compilers', g:'DAG IR, producer–consumer fusion, schedules', r:'Halide (paper + docs)', u:'https://halide-lang.org/', ph:'P2–P3'},
- {id:'rust', t:'Rust FFI + unsafe + cudarc', g:'raw pointers, Send/Sync, safe wrappers around the CUDA driver', r:'The Rustonomicon', u:'https://doc.rust-lang.org/nomicon/', ph:'P0–P2'},
+ {id:'rust', t:'Rust FFI + unsafe', g:'raw pointers, Send/Sync, safe wrappers over cudarc and objc2-metal', r:'The Rustonomicon', u:'https://doc.rust-lang.org/nomicon/', ph:'P3'},
+ {id:'metal', t:'Metal + MSL', g:'command queues, compute pipelines, threadgroups, unified memory', r:'Apple Metal docs', u:'https://developer.apple.com/metal/', ph:'P2'},
  {id:'jit', t:'Runtime compilation', g:'NVRTC, compiling for the detected arch, PTX fallback, caching', r:'NVRTC docs', u:'https://docs.nvidia.com/cuda/nvrtc/', ph:'P3'},
  {id:'async', t:'Async execution', g:'streams, events, pinned memory, CUDA Graphs, memory pools', r:'CUDA Programming Guide', u:'https://docs.nvidia.com/cuda/cuda-c-programming-guide/', ph:'P4'},
  {id:'py', t:'Python bindings + interop', g:'PyO3, maturin, DLPack', r:'PyO3 user guide', u:'https://pyo3.rs/', ph:'P2, P6'},

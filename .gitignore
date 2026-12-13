@@ -1,6 +1,6 @@
 .claude/
-target/
-.venv/
+.github/modernize/
 __pycache__/
 *.so
-*.pyd
+*.dylib
+out_*.png
